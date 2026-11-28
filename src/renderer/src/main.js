@@ -460,6 +460,7 @@ function renderEntry(entry) {
       ...(isFolder ? [] : [{ id: 'open', label: 'Open' }, { id: 'tab', label: 'Open in new tab' }]),
       ...(isFolder && !readOnly ? [{ id: 'new-note', label: 'New Note' }, { id: 'new-folder', label: 'New Sub Folder' }, { type: 'separator' }] : []),
       { id: 'reveal', label: REVEAL_LABEL },
+      { id: 'copy-path', label: 'Copy Pathname' },
       ...(readOnly ? [] : [{ type: 'separator' }, { id: 'rename', label: 'Rename' }, { id: 'trash', label: 'Move to trash' }]),
     ])
     if (choice === 'open') select(entry)
@@ -467,6 +468,7 @@ function renderEntry(entry) {
     if (choice === 'new-note') createNoteIn(entry.path)
     if (choice === 'new-folder') createFolderIn(entry.path)
     if (choice === 'reveal') api.showPath(entry.path).catch((err) => showError($('pane-error'), err))
+    if (choice === 'copy-path') api.copyPath(entry.path).catch((err) => showError($('pane-error'), err))
     if (choice === 'rename' || choice === 'trash') {
       view.selected = { path: entry.path, type: entry.type }
       renderTree()
