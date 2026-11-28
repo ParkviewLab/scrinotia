@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.26.0] - 2026-11-27
+
+### Highlights
+
+The file tree's right-click menu now includes a Copy Pathname item, placed just below Reveal in Finder (Show in File Explorer / Open containing folder on other platforms), for every file and folder, including those in read-only workspaces. Selecting it copies the item's full path on disk to the clipboard, resolved within the vault the same way Reveal is. The README has been updated to document the new menu item.
+
+### Features
+
+- Copy Pathname in the file tree's right-click menu (#148)
+
+### Docs
+
+- README for v0.26.0 (#149)
+
 ## [v0.25.0] - 2026-11-16
 
 ### Highlights
