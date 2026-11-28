@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('scrinotia', {
   openLicenses: () => ipcRenderer.invoke('app:licenses'),
   openPath: (rel) => ipcRenderer.invoke('open:path', rel),
   showPath: (rel) => ipcRenderer.invoke('show:path', rel),
+  copyPath: (rel) => ipcRenderer.invoke('path:copy', rel),
   platform: process.platform,
   onFlush: (fn) =>
     ipcRenderer.on('app:flush', async () => {

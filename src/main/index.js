@@ -5,7 +5,7 @@
 // and link index (R2.1); a vault already open in one window is focused rather
 // than opened twice. All filesystem access happens here.
 
-import { app, BrowserWindow, Menu, dialog, ipcMain, shell, protocol, net, session } from 'electron'
+import { app, BrowserWindow, Menu, dialog, ipcMain, shell, protocol, net, session, clipboard } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { watch } from 'node:fs'
@@ -292,6 +292,12 @@ function registerIpc() {
   on('file:readBytes', (e, rel) => vault.readBytes(rootOf(e), rel))
   // Shows the entry in the system's file manager, selected where it can be.
   on('show:path', (e, rel) => shell.showItemInFolder(vault.resolveInside(rootOf(e), rel)))
+  // Copy Pathname (R2.3): the item's full path on disk, into the clipboard.
+  on('path:copy', (e, rel) => {
+    const full = vault.resolveInside(rootOf(e), rel)
+    clipboard.writeText(full)
+    return full
+  })
   on('open:path', async (e, rel) => {
     // shell.openPath returns an error message, or '' on success.
     return shell.openPath(vault.resolveInside(rootOf(e), rel))
