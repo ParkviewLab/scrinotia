@@ -2264,6 +2264,38 @@ async function openPath(path, { newTab = false, line = 0 } = {}) {
   if (line) revealLine(line)
 }
 
+// ---- open on request (R2.11): another program asks for a note, at a heading
+// or a line. Requests are handled one after another. ----
+const headingKey = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase()
+let requestChain = Promise.resolve()
+api.onOpenRequest((request) => {
+  requestChain = requestChain.then(() => openRequested(request)).catch((err) => showError($('pane-error'), err))
+})
+
+async function openRequested({ root, rel, heading, line }) {
+  if ($('workspace').hidden || $('vault-name').title !== root) await enterVault(() => api.openVault(root))
+  if ($('workspace').hidden || $('vault-name').title !== root) return
+  await openPath(rel)
+  if (current !== rel) return
+  const text = editor.text()
+  if (heading) {
+    const want = headingKey(heading)
+    const hit = listHeadings(text).find((h) => headingKey(h.text) === want)
+    if (hit) {
+      if (editorShown()) editor.gotoLine(hit.line)
+      revealLine(hit.line, { terms: [] })
+    } else {
+      showError($('pane-error'), `The heading “${heading}” was not found in this note.`)
+    }
+    return
+  }
+  if (line) {
+    const at = Math.min(line, text.split(/\r?\n/).length)
+    if (editorShown()) editor.gotoLine(at)
+    revealLine(at, { terms: [] })
+  }
+}
+
 async function follow({ kind, ref, newTab = false }) {
   if (kind === 'href') {
     if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {

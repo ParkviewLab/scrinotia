@@ -56,6 +56,12 @@ linux:
     - from: build/dictionaries
       to: dictionaries
       filter: ['*.bdic']
+# The link scheme other programs use to open a note (R2.11): macOS gets
+# CFBundleURLTypes, the Linux desktop entry MimeType=x-scheme-handler/scrinotia.
+protocols:
+  - name: Scrinotia link
+    schemes:
+      - scrinotia
 npmRebuild: false
 # Ship the generated license/notice bundle (run `npm run legal` first; CI does
 # this before packaging). electron-builder deletes LICENSES.chromium.html from the
