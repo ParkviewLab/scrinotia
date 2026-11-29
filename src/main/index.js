@@ -141,6 +141,7 @@ async function openVault(ctx, dir) {
   const info = await stat(full)
   if (!info.isDirectory()) throw new Error(`not a folder: ${full}`)
   ctx.root = full
+  ctx.pendingRoot = null
   // A folder of repositories opens as a read-only workspace (R2.8) when this
   // computer's preference says so; otherwise every folder is a vault.
   ctx.workspace = (await state.prefs()).workspaces && (await isWorkspace(full))
@@ -563,12 +564,10 @@ app.on('open-url', (event, url) => {
 const firstRequest = parseOpenRequest(process.argv)
 if (firstRequest) pendingRequests.push(firstRequest)
 
+// Only an installed copy claims the scheme, so that a run from source never
+// takes it from the installed app.
 function registerProtocolClient() {
-  if (process.defaultApp) {
-    if (process.argv.length >= 2) app.setAsDefaultProtocolClient(SCHEME, process.execPath, [resolve(process.argv[1])])
-  } else {
-    app.setAsDefaultProtocolClient(SCHEME)
-  }
+  if (app.isPackaged) app.setAsDefaultProtocolClient(SCHEME)
 }
 
 app.on('before-quit', () => {
