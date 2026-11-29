@@ -483,7 +483,11 @@ function buildMenu() {
 // (second-instance) and quits. A request that arrives before the first window
 // exists is held and handled once it does.
 const SCHEME = 'scrinotia'
-const gotLock = app.requestSingleInstanceLock()
+// A second launch reads its own arguments and passes the request on whole:
+// the argv the first copy receives may be reordered by Chromium, which moves
+// switches such as --open away from their values.
+const firstRequest = parseOpenRequest(process.argv)
+const gotLock = app.requestSingleInstanceLock({ request: firstRequest })
 if (!gotLock) app.quit()
 const pendingRequests = []
 let windowsReady = false
@@ -546,8 +550,8 @@ function receiveRequest(request) {
   openRequested(request).catch((err) => dialog.showErrorBox('Scrinotia', String(err?.message ?? err)))
 }
 
-app.on('second-instance', (_event, argv) => {
-  const request = parseOpenRequest(argv)
+app.on('second-instance', (_event, argv, _cwd, additionalData) => {
+  const request = additionalData?.request ?? parseOpenRequest(argv)
   if (request) return receiveRequest(request)
   if (!windowsReady) return
   const win = BrowserWindow.getAllWindows()[0] ?? createWindow()
@@ -561,7 +565,6 @@ app.on('open-url', (event, url) => {
   if (request) receiveRequest(request)
 })
 
-const firstRequest = parseOpenRequest(process.argv)
 if (firstRequest) pendingRequests.push(firstRequest)
 
 // Only an installed copy claims the scheme, so that a run from source never
