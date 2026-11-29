@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.27.0] - 2026-11-29
+
+### Highlights
+
+Other programs can now open a note in Scrinotia at a specific heading or line, either through a `scrinotia://open?path=...` link handled by `open` or `xdg-open`, or by running `scrinotia --open <path>` with optional `--heading` and `--line`. Scrinotia now runs as a single instance, so a second launch hands its request to the already running copy and exits; the vault is picked from open or recent vaults and workspaces that list the file, falling back to the nearest folder marked as a vault or to the file's own folder, with a message if the file is missing or hidden. The README documents the new behaviour in a section on opening a note from another program.
+
+### Features
+
+- Open a note at a heading or line on request from another program (R2.11) (#151)
+
+### Docs
+
+- README for v0.27.0 (#152)
+
 ## [v0.26.0] - 2026-11-27
 
 ### Highlights
