@@ -16,6 +16,7 @@ import { createState } from './state.js'
 import { createIndex } from './linkIndex.js'
 import { isWorkspace, scanWorkspace, repositoriesIn, inWorkspace } from './workspace.js'
 import { renderBase } from './bases.js'
+import { parseOpenRequest, findVaultFor } from './openRequest.js'
 import { readSettings, writeSettings } from './vaultSettings.js'
 import { normaliseStore, moveInStore } from '../shared/bookmarks.js'
 import { openAboutWindow, openLicensesWindow } from './about.js'
@@ -476,11 +477,106 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
+// ---- requests from other programs (R2.11) ----
+// Scrinotia runs as one copy: a second launch passes its arguments to the first
+// (second-instance) and quits. A request that arrives before the first window
+// exists is held and handled once it does.
+const SCHEME = 'scrinotia'
+const gotLock = app.requestSingleInstanceLock()
+if (!gotLock) app.quit()
+const pendingRequests = []
+let windowsReady = false
+
+const isDir = (full) => stat(full).then((s) => s.isDirectory(), () => false)
+
+function focusWindow(win) {
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+// The window for the vault root: the one holding it, else one holding no
+// vault, else a new one. The renderer is told once its page has loaded.
+function windowFor(root) {
+  let ctx = [...contexts.values()].find((c) => c.root === root || c.pendingRoot === root)
+  if (!ctx) ctx = [...contexts.values()].find((c) => !c.root && !c.pendingRoot && !c.win.isDestroyed())
+  if (!ctx) ctx = contexts.get(createWindow().webContents.id)
+  ctx.pendingRoot = root
+  return ctx
+}
+
+async function openRequested({ path, heading, line }) {
+  const prefs = await state.prefs()
+  const candidates = []
+  const seen = new Set()
+  for (const c of contexts.values()) {
+    if (!c.root || seen.has(c.root)) continue
+    seen.add(c.root)
+    candidates.push({ root: c.root, workspace: c.workspace === true, repos: c.repos })
+  }
+  for (const dir of await state.recentVaults()) {
+    const root = resolve(dir)
+    if (seen.has(root)) continue
+    seen.add(root)
+    candidates.push({ root, workspace: prefs.workspaces && (await isWorkspace(root)) })
+  }
+  const found = await findVaultFor(path, candidates, {
+    exists: (full) => stat(full).then((s) => s.isFile(), () => false),
+    lists: async (c, rel) => !c.workspace || inWorkspace(rel, c.repos ?? (await repositoriesIn(c.root))),
+    isMarked: async (dir) => (await isDir(join(dir, '.obsidian'))) || (await isDir(join(dir, '.scrinotia'))),
+    isWorkspace: async (dir) => prefs.workspaces && (await isWorkspace(dir)),
+  })
+  if (!found) {
+    dialog.showErrorBox('Scrinotia', `Cannot open ${path}: the file does not exist or lies in a hidden folder.`)
+    return
+  }
+  const ctx = windowFor(found.root)
+  focusWindow(ctx.win)
+  const send = () => ctx.win.webContents.send('open:request', { root: found.root, rel: found.rel, heading, line })
+  if (ctx.win.webContents.isLoading()) ctx.win.webContents.once('did-finish-load', send)
+  else send()
+}
+
+function receiveRequest(request) {
+  if (!windowsReady) {
+    pendingRequests.push(request)
+    return
+  }
+  openRequested(request).catch((err) => dialog.showErrorBox('Scrinotia', String(err?.message ?? err)))
+}
+
+app.on('second-instance', (_event, argv) => {
+  const request = parseOpenRequest(argv)
+  if (request) return receiveRequest(request)
+  if (!windowsReady) return
+  const win = BrowserWindow.getAllWindows()[0] ?? createWindow()
+  focusWindow(win)
+})
+
+// macOS delivers a link here, and must hear of it before the app is ready.
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  const request = parseOpenRequest(url)
+  if (request) receiveRequest(request)
+})
+
+const firstRequest = parseOpenRequest(process.argv)
+if (firstRequest) pendingRequests.push(firstRequest)
+
+function registerProtocolClient() {
+  if (process.defaultApp) {
+    if (process.argv.length >= 2) app.setAsDefaultProtocolClient(SCHEME, process.execPath, [resolve(process.argv[1])])
+  } else {
+    app.setAsDefaultProtocolClient(SCHEME)
+  }
+}
+
 app.on('before-quit', () => {
   quitting = true
 })
 
 app.whenReady().then(() => {
+  if (!gotLock) return
   // A packaged app carries its icon; running from source, the Dock shows it too.
   if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(appIcon)
   registerIpc()
@@ -491,7 +587,10 @@ app.whenReady().then(() => {
     userDataDir: app.getPath('userData'),
   })
   buildMenu()
+  registerProtocolClient()
   createWindow()
+  windowsReady = true
+  for (const request of pendingRequests.splice(0)) receiveRequest(request)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

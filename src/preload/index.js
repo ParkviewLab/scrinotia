@@ -77,5 +77,6 @@ contextBridge.exposeInMainWorld('scrinotia', {
   onSettings: (fn) => ipcRenderer.on('ui:settings', () => fn()),
   onQuickSwitcher: (fn) => ipcRenderer.on('ui:quick-switcher', () => fn()),
   onCloseTab: (fn) => ipcRenderer.on('ui:close-tab', () => fn()),
+  onOpenRequest: (fn) => ipcRenderer.on('open:request', (_e, request) => fn(request)),
   onVaultChanged: (fn) => ipcRenderer.on('vault:changed', (_e, paths) => fn(paths)),
 })
