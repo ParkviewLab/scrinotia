@@ -11,6 +11,19 @@ import { join } from 'node:path'
 
 const MAX_RECENT = 10
 
+// Whether a window's vault stays on the list of open vaults when the window
+// closes (R2.12): yes whilst the app quits, and for the last window, whose
+// closing ends the app on Ubuntu and Windows and leaves it windowless on
+// macOS; no when other windows stay open.
+export function keepsVaultOnClose({ quitting, otherWindows }) {
+  return quitting || otherWindows === 0
+}
+
+// The report of `scrinotia --status` (R2.13), one line of JSON.
+export function statusReport({ version, running, openVaults, recentVaults }) {
+  return JSON.stringify({ version, running: running === true, openVaults: [...openVaults], recentVaults: [...recentVaults] })
+}
+
 export function createState(dir, legacyDir) {
   const file = join(dir, 'state.json')
 
@@ -31,9 +44,10 @@ export function createState(dir, legacyDir) {
         tabs: data.tabs && typeof data.tabs === 'object' && !Array.isArray(data.tabs) ? data.tabs : {},
         layout: data.layout && typeof data.layout === 'object' && !Array.isArray(data.layout) ? data.layout : {},
         prefs: data.prefs && typeof data.prefs === 'object' && !Array.isArray(data.prefs) ? data.prefs : {},
+        openVaults: Array.isArray(data.openVaults) ? data.openVaults.filter((r) => typeof r === 'string') : [],
       }
     } catch {
-      return { recentVaults: [], tabs: {}, layout: {}, prefs: {} }
+      return { recentVaults: [], tabs: {}, layout: {}, prefs: {}, openVaults: [] }
     }
   }
 
@@ -44,25 +58,49 @@ export function createState(dir, legacyDir) {
     await rename(tmp, file)
   }
 
+  // Every change reads, alters and saves the whole file, so changes are made
+  // one after another: windows that open their vaults together (R2.12) would
+  // otherwise lose each other's changes, or share the temporary file.
+  let queue = Promise.resolve()
+  function change(fn) {
+    const run = queue.then(async () => {
+      const state = await load()
+      const result = await fn(state)
+      await save(state)
+      return result
+    })
+    queue = run.catch(() => {})
+    return run
+  }
+
   return {
     async recentVaults() {
       return (await load()).recentVaults
     },
-    async addRecentVault(root) {
-      const state = await load()
-      state.recentVaults = [root, ...state.recentVaults.filter((r) => r !== root)].slice(0, MAX_RECENT)
-      await save(state)
-      return state.recentVaults
+    addRecentVault(root) {
+      return change((state) => (state.recentVaults = [root, ...state.recentVaults.filter((r) => r !== root)].slice(0, MAX_RECENT)))
+    },
+    // The vaults open in the windows (R2.12), in the order they were opened;
+    // the list a start reopens. A window closed whilst others stay open
+    // takes its vault off; quitting, or closing the last window, does not.
+    async openVaults() {
+      return (await load()).openVaults
+    },
+    addOpenVault(root) {
+      return change((state) => (state.openVaults = [...state.openVaults.filter((r) => r !== root), root]))
+    },
+    removeOpenVault(root) {
+      return change((state) => (state.openVaults = state.openVaults.filter((r) => r !== root)))
     },
     // Open tabs per vault (R2.5): { list: [vault paths], active: index }.
     // The side drawers (R6.7): { leftOpen, rightOpen, leftWidth, rightWidth }.
     async layout() {
       return (await load()).layout
     },
-    async setLayout(layout) {
-      const state = await load()
-      state.layout = layout
-      await save(state)
+    setLayout(layout) {
+      return change((state) => {
+        state.layout = layout
+      })
     },
     // Each tab's history (R2.5.1) is kept alongside it: { back, fwd }, lists
     // of { path, scroll }.
@@ -77,10 +115,10 @@ export function createState(dir, legacyDir) {
         hist: pairs.map(([, h]) => ({ back: steps(h?.back), fwd: steps(h?.fwd) })),
       }
     },
-    async setTabsFor(root, tabs) {
-      const state = await load()
-      state.tabs[root] = { list: tabs.list, active: tabs.active, ...(Array.isArray(tabs.hist) ? { hist: tabs.hist } : {}) }
-      await save(state)
+    setTabsFor(root, tabs) {
+      return change((state) => {
+        state.tabs[root] = { list: tabs.list, active: tabs.active, ...(Array.isArray(tabs.hist) ? { hist: tabs.hist } : {}) }
+      })
     },
     // Preferences of this computer rather than of a vault (R6.5): whether a
     // folder of repositories opens as a workspace (R2.8), off by default.
@@ -89,16 +127,13 @@ export function createState(dir, legacyDir) {
       return { workspaces: p.workspaces === true }
     },
     async setPrefs(changes) {
-      const state = await load()
-      state.prefs = { ...state.prefs, ...changes }
-      await save(state)
+      await change((state) => {
+        state.prefs = { ...state.prefs, ...changes }
+      })
       return this.prefs()
     },
-    async removeRecentVault(root) {
-      const state = await load()
-      state.recentVaults = state.recentVaults.filter((r) => r !== root)
-      await save(state)
-      return state.recentVaults
+    removeRecentVault(root) {
+      return change((state) => (state.recentVaults = state.recentVaults.filter((r) => r !== root)))
     },
   }
 }

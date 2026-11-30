@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Gary Frattarola <garyf@parkviewlab.ai>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// A request from another program to open a file (R2.11): the link
+// A request from another program to open a file or a vault (R2.11): the link
 // scrinotia://open?path=…[&heading=…][&line=…] or the command line
 // --open <path> [--heading <text>] [--line <n>]. Both are read by
 // parseOpenRequest; findVaultFor chooses the vault that holds the file. The
@@ -62,6 +62,17 @@ export function relativeIn(root, full) {
   const back = relative(resolve(root), resolve(full))
   if (!back || back === '..' || back.startsWith('..' + sep) || isAbsolute(back)) return null
   return back.split(sep).join('/')
+}
+
+// What a requested path names (R2.11): 'folder', opened as a vault itself;
+// 'file', opened in the vault findVaultFor chooses; or null when it does not
+// exist or lies in a hidden folder.
+//   fs.isFolder(path)   whether the path is a folder
+//   fs.exists(path)     whether the path is a file
+export async function requestKind(path, fs) {
+  if (inHiddenPath(path)) return null
+  if (await fs.isFolder(path)) return 'folder'
+  return (await fs.exists(path)) ? 'file' : null
 }
 
 // The vault for a file, as { root, rel } or null when it cannot be opened.

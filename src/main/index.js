@@ -12,11 +12,11 @@ import { watch } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join, basename, sep, resolve, relative, isAbsolute } from 'node:path'
 import * as vault from './vault.js'
-import { createState } from './state.js'
+import { createState, keepsVaultOnClose, statusReport } from './state.js'
 import { createIndex } from './linkIndex.js'
 import { isWorkspace, scanWorkspace, repositoriesIn, inWorkspace } from './workspace.js'
 import { renderBase } from './bases.js'
-import { parseOpenRequest, findVaultFor } from './openRequest.js'
+import { parseOpenRequest, findVaultFor, requestKind, inHiddenPath } from './openRequest.js'
 import { readSettings, writeSettings } from './vaultSettings.js'
 import { normaliseStore, moveInStore } from '../shared/bookmarks.js'
 import { openAboutWindow, openLicensesWindow } from './about.js'
@@ -140,6 +140,7 @@ async function openVault(ctx, dir) {
   }
   const info = await stat(full)
   if (!info.isDirectory()) throw new Error(`not a folder: ${full}`)
+  const previous = ctx.root
   ctx.root = full
   ctx.pendingRoot = null
   // A folder of repositories opens as a read-only workspace (R2.8) when this
@@ -154,6 +155,9 @@ async function openVault(ctx, dir) {
   await ctx.index.rebuild()
   startWatching(ctx)
   await state.addRecentVault(full)
+  // The vaults open in the windows are reopened at the next start (R2.12).
+  if (previous && previous !== full) await state.removeOpenVault(previous)
+  await state.addOpenVault(full)
   ctx.win.setTitle(`${basename(full)}${ctx.workspace ? ' (read-only)' : ''} – Scrinotia`)
   return { root: full, name: basename(full), readOnly: ctx.workspace, assetBase: `scrinotia-asset://${ctx.token}/`, tree: await scanWithOrder(full, ctx.workspace) }
 }
@@ -394,6 +398,9 @@ function createWindow() {
   })
   win.on('closed', () => {
     ctx.watcher?.close()
+    // A vault stays on the list a start reopens (R2.12) unless its window is
+    // closed whilst others stay open.
+    if (ctx.root && !keepsVaultOnClose({ quitting, otherWindows: contexts.size - 1 })) state.removeOpenVault(ctx.root).catch(() => {})
     contexts.delete(id)
   })
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
@@ -478,21 +485,35 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
-// ---- requests from other programs (R2.11) ----
+// ---- requests from other programs (R2.11, R2.13) ----
 // Scrinotia runs as one copy: a second launch passes its arguments to the first
 // (second-instance) and quits. A request that arrives before the first window
 // exists is held and handled once it does.
 const SCHEME = 'scrinotia'
+// `scrinotia --status` (R2.13) prints one line of JSON and exits, opening no
+// window, whether or not a copy is running. It reports whether one is by
+// trying the single-copy lock, letting it go at once if it was free; the
+// running copy hears of the attempt (second-instance) and ignores it.
+const statusQuery = process.argv.includes('--status')
+if (statusQuery) {
+  const running = !app.requestSingleInstanceLock({ status: true })
+  if (!running) app.releaseSingleInstanceLock()
+  Promise.all([state.openVaults(), state.recentVaults()])
+    .then(([openVaults, recentVaults]) => statusReport({ version: app.getVersion(), running, openVaults, recentVaults }))
+    .catch(() => statusReport({ version: app.getVersion(), running, openVaults: [], recentVaults: [] }))
+    .then((line) => process.stdout.write(line + '\n', () => app.exit(0)))
+}
 // A second launch reads its own arguments and passes the request on whole:
 // the argv the first copy receives may be reordered by Chromium, which moves
 // switches such as --open away from their values.
-const firstRequest = parseOpenRequest(process.argv)
-const gotLock = app.requestSingleInstanceLock({ request: firstRequest })
-if (!gotLock) app.quit()
+const firstRequest = statusQuery ? null : parseOpenRequest(process.argv)
+const gotLock = !statusQuery && app.requestSingleInstanceLock({ request: firstRequest })
+if (!gotLock && !statusQuery) app.quit()
 const pendingRequests = []
 let windowsReady = false
 
 const isDir = (full) => stat(full).then((s) => s.isDirectory(), () => false)
+const isFile = (full) => stat(full).then((s) => s.isFile(), () => false)
 
 function focusWindow(win) {
   if (win.isMinimized()) win.restore()
@@ -510,7 +531,33 @@ function windowFor(root) {
   return ctx
 }
 
+// A folder opens as a vault in its own right (R2.11): its window is brought
+// forward, or a window opens it, with its tabs as they were left.
+function openFolder(root) {
+  const ctx = windowFor(root)
+  focusWindow(ctx.win)
+  const send = () => ctx.win.webContents.send('open:request', { root, rel: null })
+  if (ctx.win.webContents.isLoading()) ctx.win.webContents.once('did-finish-load', send)
+  else send()
+}
+
+// At start, with nothing asked for, each vault open when Scrinotia last quit
+// is opened again in a window of its own (R2.12); one no longer there, or
+// hidden, is passed over, and with none the start screen stays.
+async function reopenVaults() {
+  for (const dir of await state.openVaults()) {
+    const root = resolve(dir)
+    if (!inHiddenPath(root) && (await isDir(root))) openFolder(root)
+  }
+}
+
 async function openRequested({ path, heading, line }) {
+  const kind = await requestKind(path, { isFolder: isDir, exists: isFile })
+  if (!kind) {
+    dialog.showErrorBox('Scrinotia', `Cannot open ${path}: it does not exist or lies in a hidden folder.`)
+    return
+  }
+  if (kind === 'folder') return openFolder(path)
   const prefs = await state.prefs()
   const candidates = []
   const seen = new Set()
@@ -526,13 +573,13 @@ async function openRequested({ path, heading, line }) {
     candidates.push({ root, workspace: prefs.workspaces && (await isWorkspace(root)) })
   }
   const found = await findVaultFor(path, candidates, {
-    exists: (full) => stat(full).then((s) => s.isFile(), () => false),
+    exists: isFile,
     lists: async (c, rel) => !c.workspace || inWorkspace(rel, c.repos ?? (await repositoriesIn(c.root))),
     isMarked: async (dir) => (await isDir(join(dir, '.obsidian'))) || (await isDir(join(dir, '.scrinotia'))),
     isWorkspace: async (dir) => prefs.workspaces && (await isWorkspace(dir)),
   })
   if (!found) {
-    dialog.showErrorBox('Scrinotia', `Cannot open ${path}: the file does not exist or lies in a hidden folder.`)
+    dialog.showErrorBox('Scrinotia', `Cannot open ${path}: it does not exist or lies in a hidden folder.`)
     return
   }
   const ctx = windowFor(found.root)
@@ -551,6 +598,7 @@ function receiveRequest(request) {
 }
 
 app.on('second-instance', (_event, argv, _cwd, additionalData) => {
+  if (additionalData?.status || argv.includes('--status')) return
   const request = additionalData?.request ?? parseOpenRequest(argv)
   if (request) return receiveRequest(request)
   if (!windowsReady) return
@@ -592,9 +640,15 @@ app.whenReady().then(() => {
   registerProtocolClient()
   createWindow()
   windowsReady = true
+  const reopen = () => reopenVaults().catch((err) => console.error('vaults not reopened:', err))
+  if (pendingRequests.length === 0) reopen()
   for (const request of pendingRequests.splice(0)) receiveRequest(request)
+  // macOS keeps the app running without windows; a click on its Dock icon
+  // starts afresh, as a launch does (R2.12).
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length > 0) return
+    createWindow()
+    reopen()
   })
 })
 

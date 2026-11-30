@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Gary Frattarola <garyf@parkviewlab.ai>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect } from 'vitest'
-import { parseOpenRequest, findVaultFor, inHiddenPath } from '../src/main/openRequest.js'
+import { parseOpenRequest, findVaultFor, inHiddenPath, requestKind } from '../src/main/openRequest.js'
 
 describe('parseOpenRequest: links', () => {
   it('reads path, heading and line, percent-decoded', () => {
@@ -47,6 +47,22 @@ describe('parseOpenRequest: argument vectors', () => {
     expect(parseOpenRequest(['x', '--open'])).toBeNull()
     expect(parseOpenRequest(['x', '--open', 'relative.md'])).toBeNull()
     expect(parseOpenRequest(undefined)).toBeNull()
+  })
+})
+
+describe('requestKind', () => {
+  const fs = (folders, files) => ({ isFolder: async (p) => folders.includes(p), exists: async (p) => files.includes(p) })
+  it('names a folder, which opens as a vault, and a file', async () => {
+    expect(await requestKind('/Users/g/LibraryVault', fs(['/Users/g/LibraryVault'], []))).toBe('folder')
+    expect(await requestKind('/Users/g/LibraryVault/a.md', fs([], ['/Users/g/LibraryVault/a.md']))).toBe('file')
+  })
+  it('refuses what does not exist and what lies in a hidden folder', async () => {
+    expect(await requestKind('/Users/g/missing', fs([], []))).toBeNull()
+    expect(await requestKind('/Users/g/.config', fs(['/Users/g/.config'], []))).toBeNull()
+    expect(await requestKind('/Users/g/v/.obsidian/x.md', fs([], ['/Users/g/v/.obsidian/x.md']))).toBeNull()
+  })
+  it('reads a folder link with a trailing slash as the folder', () => {
+    expect(parseOpenRequest('scrinotia://open?path=%2FUsers%2Fg%2FLibraryVault%2F').path).toBe('/Users/g/LibraryVault')
   })
 })
 
