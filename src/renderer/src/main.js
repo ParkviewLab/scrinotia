@@ -2265,7 +2265,8 @@ async function openPath(path, { newTab = false, line = 0 } = {}) {
 }
 
 // ---- open on request (R2.11): another program asks for a note, at a heading
-// or a line. Requests are handled one after another. ----
+// or a line, or for a vault by its folder. Requests are handled one after
+// another. ----
 const headingKey = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 let requestChain = Promise.resolve()
 api.onOpenRequest((request) => {
@@ -2275,6 +2276,9 @@ api.onOpenRequest((request) => {
 async function openRequested({ root, rel, heading, line }) {
   if ($('workspace').hidden || $('vault-name').title !== root) await enterVault(() => api.openVault(root))
   if ($('workspace').hidden || $('vault-name').title !== root) return
+  // A vault asked for by its folder, or reopened at start (R2.12), opens
+  // with its own tabs and nothing more.
+  if (!rel) return
   await openPath(rel)
   if (current !== rel) return
   const text = editor.text()

@@ -14,9 +14,9 @@ It is pronounced skri-NO-tee-a (/skrɪˈnoʊ.ti.ə/), with a hard *t* as in clas
 
 ## Status
 
-Version 0.27.0 (versions before 0.7.0 were released as granite-vaulting). The requirements are in [`docs/requirements.md`](docs/requirements.md); what this version covers of them:
+Version 0.28.0 (versions before 0.7.0 were released as granite-vaulting). The requirements are in [`docs/requirements.md`](docs/requirements.md); what this version covers of them:
 
-- **Vaults:** open a folder, recent vaults, several vaults at once with one window each; the file tree follows each folder's described order (the list in its `00 - <folder>` note; Alphabetical is a setting), lists unlisted files before subfolders, draws lines connecting each item to its folder, and hides dot-folders such as `.obsidian/`, which are never read or written.
+- **Vaults:** open a folder, recent vaults, several vaults at once with one window each, those open at quit reopened at the next start; the file tree follows each folder's described order (the list in its `00 - <folder>` note; Alphabetical is a setting), lists unlisted files before subfolders, draws lines connecting each item to its folder, and hides dot-folders such as `.obsidian/`, which are never read or written.
 - **Workspaces:** with a setting turned on (off by default), a folder of repositories in the worktree layout, such as a whole GitHub organisation's clones, opens read-only, showing each repository's worktrees by name and only their notes and `docs/`.
 - **Notes:** three modes, cycled with Cmd/Ctrl+E: a read-only rendered preview; a split view, the Markdown source on the left and the preview on the right, with a divider that can be dragged and the two panes scrolled together by source line; and the source alone. Saving is automatic after an edit, keeps the note's line endings, and never happens merely because a note was opened. In the preview, task boxes can be ticked, and fenced code is coloured by its language. Print (File, Print…, or Cmd/Ctrl+P) prints the open note as rendered, under its name and in the light theme's colours, without the Properties block.
 - **Source editor:** frontmatter shown as YAML; wikilinks, highlights and comments coloured, Markdown's marks dimmed and headings sized by level; completion of notes, headings and block ids after `[[`, and of tags after `#`; Tab and Shift+Tab (or Cmd/Ctrl+] and [) nest and un-nest list items and renumber ordered lists; Cmd/Ctrl+B, I, K, Shift+C and Shift+H for bold, italic, a link, code and a highlight, and Cmd/Ctrl+Enter for a task box; folding of sections, lists and the frontmatter (Cmd/Ctrl+Alt+[ and ], or the marker on the cursor's line); a right-click menu with Cut, Copy, Paste, Follow link and spelling suggestions; Cmd/Ctrl+click follows a link; and an image pasted from the clipboard is saved to `attachments/` and embedded. Spelling is checked in notes (a setting), with the system's dictionaries on macOS and Windows and an English dictionary bundled for Ubuntu, so nothing is downloaded.
@@ -43,24 +43,39 @@ Download the installer for your system from the [download page](https://parkview
 
 The side panels are drawers: open and close them with the buttons at either end of the note's header or Cmd/Ctrl+\ and Cmd/Ctrl+Shift+\, and drag the bar beside a panel to resize it. About Scrinotia and the open-source licences are in the Help menu (and, on macOS, the application menu); Escape closes either window. Opening About is the only time the app checks GitHub for a newer version, and it says whether one is available, with a link to the download page when there is.
 
-Open a vault from the start screen, or a second vault in a new window (File, New Window, or Cmd/Ctrl+Shift+N). Cmd/Ctrl+O opens the quick switcher: type part of a name and press Enter. Select a note to see its preview. Each tab has Back and Forward, like a browser tab: the arrows in the note's header (hold one for the list), Cmd+[ and Cmd+] (Alt+Left and Alt+Right on Ubuntu and Windows), the mouse's side buttons, or a trackpad swipe. To open a note or link in a new tab, right-click it and choose Open in new tab (or Cmd/Ctrl+click it); right-clicking a folder in the tree offers New Note and New Sub Folder, and right-clicking a file in the tree or an open tab also offers Reveal in Finder (Show in File Explorer on Windows, Open containing folder on Linux); a file or folder in the tree also offers Copy Pathname, which puts its full path in the clipboard; and an open tab offers Reveal in file tree; Cmd/Ctrl+W closes a tab, and each vault's tabs are restored the next time it opens; choose Edit (split) or Source to change it, or press Cmd/Ctrl+E. The panel on the right shows the note's outline (click a heading to go to it) and lists its backlinks, unlinked mentions and outgoing links. Cmd/Ctrl+F finds in the open note, in the editor or the preview, and Cmd/Ctrl+G and Shift+Cmd/Ctrl+G step through the matches. Type in the search box above the file tree (Cmd/Ctrl+Shift+F) to search the vault; Escape clears it. The results appear as a tree of only the folders that hold a match; click a folder to fold it, a note to open it, or one of its matching lines to open the note at that line. The pull-down above it chooses what the panel lists: Files, the vault's tags, or any other frontmatter property that holds a list (`keywords`, `aliases` and so on), each with its values and the number of notes that have them; clicking a value searches for it. A `#` followed by exactly six or eight hexadecimal digits is a colour, not a tag.
+Open a vault from the start screen, or a second vault in a new window (File, New Window, or Cmd/Ctrl+Shift+N). At start Scrinotia reopens the vaults that were open when it last quit, each in its own window with its tabs; a window closed whilst others stay open forgets its vault, and Switch vault returns to the start screen. Cmd/Ctrl+O opens the quick switcher: type part of a name and press Enter. Select a note to see its preview. Each tab has Back and Forward, like a browser tab: the arrows in the note's header (hold one for the list), Cmd+[ and Cmd+] (Alt+Left and Alt+Right on Ubuntu and Windows), the mouse's side buttons, or a trackpad swipe. To open a note or link in a new tab, right-click it and choose Open in new tab (or Cmd/Ctrl+click it); right-clicking a folder in the tree offers New Note and New Sub Folder, and right-clicking a file in the tree or an open tab also offers Reveal in Finder (Show in File Explorer on Windows, Open containing folder on Linux); a file or folder in the tree also offers Copy Pathname, which puts its full path in the clipboard; and an open tab offers Reveal in file tree; Cmd/Ctrl+W closes a tab, and each vault's tabs are restored the next time it opens; choose Edit (split) or Source to change it, or press Cmd/Ctrl+E. The panel on the right shows the note's outline (click a heading to go to it) and lists its backlinks, unlinked mentions and outgoing links. Cmd/Ctrl+F finds in the open note, in the editor or the preview, and Cmd/Ctrl+G and Shift+Cmd/Ctrl+G step through the matches. Type in the search box above the file tree (Cmd/Ctrl+Shift+F) to search the vault; Escape clears it. The results appear as a tree of only the folders that hold a match; click a folder to fold it, a note to open it, or one of its matching lines to open the note at that line. The pull-down above it chooses what the panel lists: Files, the vault's tags, or any other frontmatter property that holds a list (`keywords`, `aliases` and so on), each with its values and the number of notes that have them; clicking a value searches for it. A `#` followed by exactly six or eight hexadecimal digits is a colour, not a tag.
 
-## Opening a note from another program
+## Opening a note or a vault from another program
 
-Another program can ask Scrinotia to open a file, at a heading or a line, whether Scrinotia is running or not (R2.11). The link is the form for programs:
+Another program can ask Scrinotia to open a file, at a heading or a line, or a vault by its folder, whether Scrinotia is running or not (R2.11). The link is the form for programs:
 
 ```text
 scrinotia://open?path=<absolute path>&heading=<heading text>
 scrinotia://open?path=<absolute path>&line=<line number>
+scrinotia://open?path=<absolute path of a vault folder>
 ```
 
-Each value is percent-encoded, and `heading` and `line` are optional. Hand the link to the system's opener: `open '<link>'` on macOS, `xdg-open '<link>'` on Ubuntu. The same request as a command line:
+Each value is percent-encoded, and `heading` and `line` are optional. A path that names a folder opens that folder as a vault, with its tabs as they were left; the vault is then among those reopened at every start (R2.12) until its window is closed whilst another stays open. Hand the link to the system's opener: `open '<link>'` on macOS, `xdg-open '<link>'` on Ubuntu. The same request as a command line:
 
 ```text
 scrinotia --open <absolute path> [--heading <text>] [--line <n>]
 ```
 
 On Ubuntu `scrinotia` is on the path; on macOS the program is `/Applications/Scrinotia.app/Contents/MacOS/Scrinotia` (`open -a Scrinotia --args …` does not reach a copy that is already running). The file opens in the vault that holds it: an open or recent vault or workspace first, then the nearest folder above the file that is a vault or a folder of repositories, then the file's own folder.
+
+To ask which vaults are open, without opening a window or changing anything (R2.13):
+
+```text
+scrinotia --status
+```
+
+It prints one line of JSON and exits with status 0, for example:
+
+```json
+{"version":"x.y.z","running":true,"openVaults":["/Users/me/LibraryVault"],"recentVaults":["/Users/me/LibraryVault"]}
+```
+
+`openVaults` lists the vaults open in Scrinotia's windows, or, when `running` is false, those it will reopen at its next start; `recentVaults` lists the recent vaults, newest first. Paths are absolute, without a trailing separator. On macOS run the program inside the bundle, as for `--open`; `open -a` does not return its output.
 
 ## Develop
 
