@@ -4,6 +4,21 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.28.0] - 2026-11-29
+
+### Highlights
+
+Scrinotia now remembers which vaults are open in its windows and reopens them, each in its own window with its tabs as they were left, at the next start instead of showing the start screen; the start screen remains available through Switch vault and File, New Window. The `scrinotia://open` URL and `--open` flag now accept a folder path, opening that folder as a vault and adding it to the recent and reopened lists, and a new `scrinotia --status` command prints a single line of JSON reporting the running state, the open vaults and the recent vaults without opening a window. The rest of the release is documentation: a record of why the STL viewer reads file bytes over IPC, and a README update.
+
+### Features
+
+- Reopen the open vaults at start, open a vault by its folder, scrinotia --status (#155)
+
+### Docs
+
+- Record how the STL viewer reads a file's bytes (#154)
+- README for v0.28.0 (#156)
+
 ## [v0.27.0] - 2026-11-29
 
 ### Highlights
