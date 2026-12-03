@@ -1230,11 +1230,19 @@ button:hover {
 .diagram-frame.panning {
   cursor: grabbing;
 }
-.diagram-frame > svg {
+.diagram-frame > svg,
+.diagram-frame > img {
   position: absolute;
+  margin: 0;
   left: 0;
   top: 0;
   transform-origin: 0 0;
+}
+/* An SVG image in the pane fills it, as the iframes and models do. */
+.attachment .svg-frame {
+  height: calc(100vh - 140px);
+  border: 1px solid var(--border);
+  border-radius: 4px;
 }
 .diagram-full {
   position: fixed;
@@ -1340,7 +1348,8 @@ body.full-view .links {
     height: auto !important;
     overflow: visible !important;
   }
-  .diagram-frame > svg {
+  .diagram-frame > svg,
+  .diagram-frame > img {
     position: static !important;
     transform: none !important;
     max-width: 100% !important;

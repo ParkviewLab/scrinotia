@@ -1125,6 +1125,29 @@ function enterDiagramFullScreen(svg) {
     attachPanZoom(host, copy, { fillHeight: true, onMenu: fullScreenMenu })
   })
 }
+// The right-click menu of an SVG image in the pane (R2.6): full screen shows
+// a copy of the image alone, with the same pan and zoom.
+async function svgMenu(_e, controls) {
+  const choice = await api.menu([
+    { id: 'fit', label: 'Zoom to fit' },
+    { id: 'full', label: 'Full screen' },
+  ])
+  if (choice === 'fit') controls.fit()
+  if (choice === 'full') enterImageFullScreen(controls.svg)
+}
+function enterImageFullScreen(img) {
+  enterFullScreen((host) => {
+    const copy = img.cloneNode(true)
+    copy.style.transform = ''
+    host.append(copy)
+    copy
+      .decode()
+      .then(() => {
+        if (host.isConnected) attachPanZoom(host, copy, { fillHeight: true, onMenu: fullScreenMenu })
+      })
+      .catch(() => {})
+  })
+}
 function exitDiagramFullScreen({ windowLeft = false } = {}) {
   if ($('diagram-full').hidden) return
   $('diagram-full').hidden = true
@@ -1892,7 +1915,7 @@ async function showNote(path) {
     $('modes').hidden = true
     setNoteMode('preview')
     $('note-area').hidden = false
-    await renderAttachment($('preview'), { path, url: assetUrlOf(path), api, onModelMenu: modelMenu })
+    await renderAttachment($('preview'), { path, url: assetUrlOf(path), api, onModelMenu: modelMenu, onSvgMenu: svgMenu })
     return
   }
   if (!path || (entryInfo?.type !== 'note' && entryInfo?.type !== 'base')) {
