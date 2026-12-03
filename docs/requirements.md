@@ -62,7 +62,7 @@ R2.13. Another program can ask which vaults are open, without opening a window o
 
 ### R3. Live-preview editor
 
-R3.1. A note is shown in one of three modes: a read-only rendered preview; a split view with the Markdown source editor on the left and the rendered preview on the right, updated as the user types, with a divider between them that can be dragged; and the source editor alone. The preview is the default. Cmd/Ctrl+E cycles Preview, Edit (split) and Source, and is listed in the View menu. (Amended 2026-10-17; it replaces the earlier in-place live preview. Amended 2026-10-22: the Source mode, the divider and Cmd/Ctrl+E.)
+R3.1. A note is shown in one of three modes: a read-only rendered preview; a split view with the Markdown source editor on the left and the rendered preview on the right, updated as the user types, with a divider between them that can be dragged; and the source editor alone. The preview is the default. Cmd/Ctrl+E cycles Preview, Edit (split) and Source, and is listed in the View menu. (Amended 2026-10-17; it replaces the earlier in-place live preview. Amended 2026-10-22: the Source mode, the divider and Cmd/Ctrl+E.) In every mode the note fills the width of its pane, inside margins (about 48 px either side when the note has the pane to itself, 32 px in each half of the split view); no fixed line length narrows it. (Full width added 2026-12-02.)
 
 R3.2. Supported syntax in v1: headings, emphasis, strong, strikethrough, inline code, fenced code blocks, block quotes, ordered, unordered, and task lists (with clickable checkboxes), horizontal rules, tables, links, images, footnotes, inline and block comments (`%%`), highlights (`==`), callouts (`> [!type]`), and frontmatter (shown as a collapsible properties block).
 
