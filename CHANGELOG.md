@@ -4,6 +4,21 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.29.0] - 2026-12-02
+
+### Highlights
+
+Notes now fill the width of their pane rather than being capped at a fixed column, with 48 px margins when the preview or source has the pane to itself and the existing 32 px and 20 px margins in split view. SVG files opened in the pane are still rendered as images, but now sit in a frame with the same pan and zoom as diagrams: fitted on open, dragging to pan, scroll, pinch or double-click to zoom about the pointer, and a right-click menu offering Zoom to fit and Full screen. An SVG without a declared size is sized from its own viewBox; embedded SVGs and other image formats are unchanged. The README has been updated to match.
+
+### Features
+
+- A note fills its pane's width, inside margins (#158)
+- Pan and zoom an SVG image opened in the pane (#159)
+
+### Docs
+
+- README for v0.29.0 (#160)
+
 ## [v0.28.0] - 2026-11-29
 
 ### Highlights
