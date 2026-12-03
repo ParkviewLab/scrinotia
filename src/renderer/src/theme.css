@@ -329,11 +329,12 @@ button:hover {
 .editor .cm-content {
   padding: 0 20px;
   caret-color: var(--fg);
-  /* The preview's measure (760 px of text) with the editor's padding,
-     centred when the column is wider. */
   box-sizing: border-box;
-  max-width: 800px;
-  margin: 0 auto;
+}
+/* A note fills its pane's width inside margins (R3.1): wider margins when
+   the source or the preview has the pane to itself. */
+.mode-source .editor .cm-content {
+  padding: 0 48px;
 }
 .editor .cm-cursor {
   border-left-color: var(--fg);
@@ -395,10 +396,9 @@ button:hover {
   padding: 16px 32px 48px;
   font: 15px/1.65 var(--font-body);
 }
-.mode-preview .preview > * {
-  max-width: 760px;
-  margin-left: auto;
-  margin-right: auto;
+.mode-preview .preview {
+  padding-left: 48px;
+  padding-right: 48px;
 }
 .preview :is(h1, h2, h3, h4, h5, h6) { font-family: var(--font-heading); }
 .preview h1 { font-size: 1.8em; }
@@ -1230,11 +1230,19 @@ button:hover {
 .diagram-frame.panning {
   cursor: grabbing;
 }
-.diagram-frame > svg {
+.diagram-frame > svg,
+.diagram-frame > img {
   position: absolute;
+  margin: 0;
   left: 0;
   top: 0;
   transform-origin: 0 0;
+}
+/* An SVG image in the pane fills it, as the iframes and models do. */
+.attachment .svg-frame {
+  height: calc(100vh - 140px);
+  border: 1px solid var(--border);
+  border-radius: 4px;
 }
 .diagram-full {
   position: fixed;
@@ -1340,7 +1348,8 @@ body.full-view .links {
     height: auto !important;
     overflow: visible !important;
   }
-  .diagram-frame > svg {
+  .diagram-frame > svg,
+  .diagram-frame > img {
     position: static !important;
     transform: none !important;
     max-width: 100% !important;

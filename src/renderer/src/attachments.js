@@ -9,6 +9,7 @@
 // described, with a button to open it in the system's application.
 
 import { mountModel } from './modelViewer.js'
+import { attachPanZoom, ensureImageSize } from './diagramView.js'
 
 const KINDS = [
   ['image', /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i],
@@ -46,19 +47,29 @@ function formatSize(bytes) {
 }
 
 // path: vault-relative; url: its scrinotia-asset URL; api: the preload API;
-// embedded: a smaller form inside a note.
-export async function renderAttachment(host, { path, url, api, embedded = false, onModelMenu }) {
+// embedded: a smaller form inside a note; onSvgMenu(event, controls): the
+// right-click menu of an SVG image in the pane (pan and zoom, R2.6).
+export async function renderAttachment(host, { path, url, api, embedded = false, onModelMenu, onSvgMenu }) {
   host.replaceChildren()
   const name = path.slice(path.lastIndexOf('/') + 1)
   const kind = attachmentKind(path)
   const box = document.createElement('div')
   let model = null
+  let svg = null
   box.className = `attachment attachment-${kind}${embedded ? ' attachment-embedded' : ''}`
   switch (kind) {
     case 'image': {
       const img = document.createElement('img')
       img.src = url
       img.alt = name
+      if (/\.svg$/i.test(path) && !embedded) {
+        const frame = document.createElement('div')
+        frame.className = 'svg-frame'
+        frame.append(img)
+        box.append(frame)
+        svg = { img, frame }
+        break
+      }
       box.append(img)
       break
     }
@@ -117,6 +128,16 @@ export async function renderAttachment(host, { path, url, api, embedded = false,
   }
   host.append(box)
   if (model) mountModel(model, { path, api, onMenu: onModelMenu })
+  if (svg) {
+    // Pan and zoom start once the image has loaded and has a size.
+    svg.img
+      .decode()
+      .then(() => ensureImageSize(svg.img, async () => new TextDecoder().decode(await api.readBytes(path))))
+      .then(() => {
+        if (svg.frame.isConnected) attachPanZoom(svg.frame, svg.img, { fillHeight: true, onMenu: onSvgMenu })
+      })
+      .catch(() => {})
+  }
 }
 
 function details(name, info, api, path, note = null) {
