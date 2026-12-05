@@ -47,18 +47,19 @@ Open a vault from the start screen, or a second vault in a new window (File, New
 
 ## Opening a note or a vault from another program
 
-Another program can ask Scrinotia to open a file, at a heading or a line, or a vault by its folder, whether Scrinotia is running or not (R2.11). The link is the form for programs:
+Another program can ask Scrinotia to open a file, at a heading or a line and with a text found in it, or a vault by its folder, whether Scrinotia is running or not (R2.11). The link is the form for programs:
 
 ```text
 scrinotia://open?path=<absolute path>&heading=<heading text>
 scrinotia://open?path=<absolute path>&line=<line number>
+scrinotia://open?path=<absolute path>&line=<line number>&find=<text>
 scrinotia://open?path=<absolute path of a vault folder>
 ```
 
-Each value is percent-encoded, and `heading` and `line` are optional. A path that names a folder opens that folder as a vault, with its tabs as they were left; the vault is then among those reopened at every start (R2.12) until its window is closed whilst another stays open. Hand the link to the system's opener: `open '<link>'` on macOS, `xdg-open '<link>'` on Ubuntu. The same request as a command line:
+Each value is percent-encoded, and `heading`, `line` and `find` are optional. `find` opens the note's find (Cmd/Ctrl+F) with that text, every match marked, the current one the first below the heading or the nearest to the line; send the text as it reads on the page, without Markdown syntax. A path that names a folder opens that folder as a vault, with its tabs as they were left; the vault is then among those reopened at every start (R2.12) until its window is closed whilst another stays open. Hand the link to the system's opener: `open '<link>'` on macOS, `xdg-open '<link>'` on Ubuntu. The same request as a command line:
 
 ```text
-scrinotia --open <absolute path> [--heading <text>] [--line <n>]
+scrinotia --open <absolute path> [--heading <text>] [--line <n>] [--find <text>]
 ```
 
 On Ubuntu `scrinotia` is on the path; on macOS the program is `/Applications/Scrinotia.app/Contents/MacOS/Scrinotia` (`open -a Scrinotia --args …` does not reach a copy that is already running). The file opens in the vault that holds it: an open or recent vault or workspace first, then the nearest folder above the file that is a vault or a folder of repositories, then the file's own folder.
