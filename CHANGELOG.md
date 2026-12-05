@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.30.0] - 2026-12-04
+
+### Highlights
+
+Open requests can now carry a text to find: both the `scrinotia://open` URL scheme and the `--find` command-line option accept a search string, which opens the note's find bar above the preview (or the editor's find panel in Source mode) with that query already entered and every match marked. The match selected is the first at or below a given heading, the nearest to a given line, or otherwise the first in the note, and the note scrolls to it; if nothing matches, the note stays where the heading, line or top placed it and the find bar simply reports zero results.
+
+### Features
+
+- Open requests can carry a text to find (R2.11) (#162)
+
+### Docs
+
+- README version line for v0.30.0 (#163)
+
 ## [v0.29.0] - 2026-12-02
 
 ### Highlights
