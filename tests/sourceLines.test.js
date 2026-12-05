@@ -186,7 +186,7 @@ describe('textMatches and matchForRequest (R2.11)', () => {
     expect(textMatches('Foo bar\nbaz foo\n\nFOO', 'foo')).toEqual([
       { from: 0, to: 3, line: 1 },
       { from: 12, to: 15, line: 2 },
-      { from: 18, to: 21, line: 4 },
+      { from: 17, to: 20, line: 4 },
     ])
     expect(textMatches('abc', '')).toEqual([])
     expect(textMatches('abc', 'x')).toEqual([])
