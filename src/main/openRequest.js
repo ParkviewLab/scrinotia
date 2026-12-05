@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // A request from another program to open a file or a vault (R2.11): the link
-// scrinotia://open?path=…[&heading=…][&line=…] or the command line
-// --open <path> [--heading <text>] [--line <n>]. Both are read by
+// scrinotia://open?path=…[&heading=…][&line=…][&find=…] or the command line
+// --open <path> [--heading <text>] [--line <n>] [--find <text>]. Both are read by
 // parseOpenRequest; findVaultFor chooses the vault that holds the file. The
 // filesystem is reached only through the functions the caller passes in, so
 // that the decisions can be tested.
@@ -18,9 +18,9 @@ function positiveInt(value) {
   return n >= 1 ? n : null
 }
 
-function request(path, heading, line) {
+function request(path, heading, line, find) {
   if (typeof path !== 'string' || !isAbsolute(path)) return null
-  return { path: resolve(path), heading: heading ? heading : null, line: positiveInt(line) }
+  return { path: resolve(path), heading: heading ? heading : null, line: positiveInt(line), find: find ? find : null }
 }
 
 function parseLink(link) {
@@ -32,11 +32,12 @@ function parseLink(link) {
   }
   if (url.protocol !== 'scrinotia:' || url.hostname.toLowerCase() !== 'open') return null
   const q = url.searchParams
-  return request(q.get('path'), q.get('heading'), q.get('line'))
+  return request(q.get('path'), q.get('heading'), q.get('line'), q.get('find'))
 }
 
 // input: a scrinotia:// link, or an argument vector (process.argv, or the one
-// a second launch passes on). Returns { path, heading, line } or null.
+// a second launch passes on). Returns { path, heading, line, find } or null; find
+// (R2.11) is the text to find in the note, null when absent or empty.
 export function parseOpenRequest(input) {
   if (typeof input === 'string') return parseLink(input)
   if (!Array.isArray(input)) return null
@@ -49,7 +50,7 @@ export function parseOpenRequest(input) {
     }
     return null
   }
-  return request(value('--open'), value('--heading'), value('--line'))
+  return request(value('--open'), value('--heading'), value('--line'), value('--find'))
 }
 
 // Whether any folder of the path, or the file itself, is hidden (a dot-name).
