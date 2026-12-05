@@ -97,3 +97,42 @@ export function keptEnds(was, now) {
   while (tail < was.length - head && tail < now.length - head && same(was[was.length - 1 - tail], now[now.length - 1 - tail])) tail++
   return { head, tail }
 }
+
+// The matches of query in a note's text, ignoring case, as { from, to, line }
+// (1-based line of the start), in order; [] for an empty query (R2.11).
+export function textMatches(text, query) {
+  if (!query) return []
+  const hay = text.toLowerCase()
+  const needle = query.toLowerCase()
+  const out = []
+  let line = 1
+  let scanned = 0
+  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length)) {
+    for (let i = text.indexOf('\n', scanned); i >= 0 && i < at; i = text.indexOf('\n', scanned)) {
+      line++
+      scanned = i + 1
+    }
+    out.push({ from: at, to: at + needle.length, line })
+  }
+  return out
+}
+
+// The match an open request with a text to find makes current (R2.11): given
+// the source line of each match in order, the first at or below the heading's
+// line (the first when none lies below), else the one nearest the wanted line
+// (the earlier when two are as near), else the first; -1 without matches.
+export function matchForRequest(lines, { headingLine = null, line = null } = {}) {
+  if (!lines.length) return -1
+  if (headingLine != null) {
+    const below = lines.findIndex((l) => l >= headingLine)
+    return below < 0 ? 0 : below
+  }
+  if (line != null) {
+    let best = 0
+    lines.forEach((l, i) => {
+      if (Math.abs(l - line) < Math.abs(lines[best] - line)) best = i
+    })
+    return best
+  }
+  return 0
+}

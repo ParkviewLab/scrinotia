@@ -6,7 +6,7 @@
 
 import { EditorState, Annotation, Transaction, Compartment } from '@codemirror/state'
 import { autocompletion } from '@codemirror/autocomplete'
-import { search, searchKeymap, openSearchPanel, searchPanelOpen, findNext, findPrevious } from '@codemirror/search'
+import { search, searchKeymap, openSearchPanel, searchPanelOpen, setSearchQuery, SearchQuery, findNext, findPrevious } from '@codemirror/search'
 import { EditorView, keymap, drawSelection, highlightActiveLine } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab, selectAll } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
@@ -183,6 +183,13 @@ export function createEditor(parent, { onUserChange, onScroll, vault, onPasteIma
     selectAll: () => selectAll(view),
     // Opens the find panel (R4.7) and focuses its field.
     openFind: () => openSearchPanel(view),
+    // Opens the find panel with query typed in it, every match marked, and
+    // the match at [from, to] selected and scrolled to, if one is given (R2.11).
+    openFindFor(query, match = null) {
+      openSearchPanel(view)
+      view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: query })) })
+      if (match) view.dispatch({ selection: { anchor: match.from, head: match.to }, effects: EditorView.scrollIntoView(match.from, { y: 'center' }) })
+    },
     // Whether the find panel is open, and the next or previous match (R4.7).
     findOpen: () => searchPanelOpen(view.state),
     findStep: (by) => (by < 0 ? findPrevious(view) : findNext(view)),
