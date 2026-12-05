@@ -6,7 +6,7 @@
 
 import { createEditor } from './editor/editor.js'
 import { createPreview, LINE } from './preview.js'
-import { orderedAnchors, topForLine, lineForTop, blockForLine } from './sourceLines.js'
+import { orderedAnchors, topForLine, lineForTop, blockForLine, textMatches, matchForRequest } from './sourceLines.js'
 import { NOTE_MODES, nextMode, clampShare, DEFAULT_SHARE } from './noteModes.js'
 import { taskToggle } from './tasks.js'
 import { findMatches, findTermMatches } from './previewFind.js'
@@ -1308,7 +1308,8 @@ function showPreviewMatches() {
 // searched only if it is text (R4.7).
 const findUnavailable = () => !current && !currentBase && tabs.active >= 0 && !findable(tabs.list[tabs.active])
 
-function runPreviewFind({ keepPlace = false } = {}) {
+// pick, if given, chooses the current match from the ranges (R2.11).
+function runPreviewFind({ keepPlace = false, pick = null } = {}) {
   if (findUnavailable()) {
     finding.ranges = []
     finding.at = -1
@@ -1317,7 +1318,7 @@ function runPreviewFind({ keepPlace = false } = {}) {
   }
   const was = finding.at
   finding.ranges = findMatches($('preview'), $('find-input').value, { caseSensitive: $('find-case').checked })
-  finding.at = finding.ranges.length ? (keepPlace ? Math.min(Math.max(was, 0), finding.ranges.length - 1) : 0) : -1
+  finding.at = pick ? pick(finding.ranges) : finding.ranges.length ? (keepPlace ? Math.min(Math.max(was, 0), finding.ranges.length - 1) : 0) : -1
   showPreviewMatches()
 }
 
@@ -1327,13 +1328,14 @@ function stepPreviewFind(by) {
   showPreviewMatches()
 }
 
-function openPreviewFind() {
+function openPreviewFind({ query = null, pick = null } = {}) {
   const picked = String(document.getSelection() ?? '').trim()
-  if (picked && !picked.includes('\n')) $('find-input').value = picked
+  if (query) $('find-input').value = query
+  else if (picked && !picked.includes('\n')) $('find-input').value = picked
   $('preview-find').hidden = false
   $('find-input').focus()
   $('find-input').select()
-  runPreviewFind()
+  runPreviewFind({ pick })
 }
 
 function closePreviewFind() {
@@ -2296,7 +2298,7 @@ api.onOpenRequest((request) => {
   requestChain = requestChain.then(() => openRequested(request)).catch((err) => showError($('pane-error'), err))
 })
 
-async function openRequested({ root, rel, heading, line }) {
+async function openRequested({ root, rel, heading, line, find }) {
   if ($('workspace').hidden || $('vault-name').title !== root) await enterVault(() => api.openVault(root))
   if ($('workspace').hidden || $('vault-name').title !== root) return
   // A vault asked for by its folder, or reopened at start (R2.12), opens
@@ -2305,22 +2307,54 @@ async function openRequested({ root, rel, heading, line }) {
   await openPath(rel)
   if (current !== rel) return
   const text = editor.text()
+  let headingLine = null
+  let at = null
   if (heading) {
     const want = headingKey(heading)
     const hit = listHeadings(text).find((h) => headingKey(h.text) === want)
-    if (hit) {
-      if (editorShown()) editor.gotoLine(hit.line)
-      revealLine(hit.line, { terms: [] })
-    } else {
-      showError($('pane-error'), `The heading “${heading}” was not found in this note.`)
-    }
-    return
+    if (hit) headingLine = hit.line
+    else showError($('pane-error'), `The heading “${heading}” was not found in this note.`)
+  } else if (line) {
+    at = Math.min(line, text.split(/\r?\n/).length)
   }
-  if (line) {
-    const at = Math.min(line, text.split(/\r?\n/).length)
-    if (editorShown()) editor.gotoLine(at)
-    revealLine(at, { terms: [] })
+  const where = headingLine ?? at
+  // A text to find (R2.11) opens the note's own find with every match marked;
+  // the match it makes current is the place, so the fading highlight is not
+  // run on top of it. With no match the note stays where the heading, the
+  // line or its top put it.
+  if (find && openFindRequested(find, { headingLine, line: at })) return
+  if (where) {
+    if (editorShown()) editor.gotoLine(where)
+    revealLine(where, { terms: [] })
   }
+}
+
+// Opens find as Cmd/Ctrl+F would, with query typed in; returns whether it has
+// a current match, to which the note is then scrolled (R2.11).
+function openFindRequested(query, { headingLine, line }) {
+  const want = { headingLine, line }
+  if (noteMode === 'source') {
+    closePreviewFind()
+    const matches = textMatches(editor.text(), query)
+    const hit = matches[matchForRequest(matches.map((m) => m.line), want)] ?? null
+    editor.openFindFor(query, hit)
+    return !!hit
+  }
+  // The preview's blocks carry their source lines: a match is placed by its
+  // block's line, and the wanted line by the block that holds it.
+  const pick = (ranges) => {
+    const stamped = [...$('preview').querySelectorAll(`[${LINE}]`)].map((e) => Number(e.getAttribute(LINE)))
+    let last = 0
+    const lines = ranges.map((r) => {
+      const el = r.startContainer?.parentElement?.closest(`[${LINE}]`)
+      last = el ? Number(el.getAttribute(LINE)) : last
+      return last
+    })
+    const held = want.line != null && stamped.length ? stamped[blockForLine(stamped, want.line)] : want.line
+    return matchForRequest(lines, { headingLine: want.headingLine, line: held })
+  }
+  openPreviewFind({ query, pick })
+  return finding.ranges.length > 0
 }
 
 async function follow({ kind, ref, newTab = false }) {

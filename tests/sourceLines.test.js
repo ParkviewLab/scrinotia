@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPreview, splitFrontmatter } from '../src/renderer/src/preview.js'
-import { listItemLines, orderedAnchors, topForLine, lineForTop, keptEnds, blockForLine } from '../src/renderer/src/sourceLines.js'
+import { listItemLines, orderedAnchors, topForLine, lineForTop, keptEnds, blockForLine, textMatches, matchForRequest } from '../src/renderer/src/sourceLines.js'
 
 const VAULT = join(import.meta.dirname, 'fixtures', 'vault')
 const preview = createPreview({ assetUrl: () => null, resolves: () => true })
@@ -178,5 +178,34 @@ describe('blockForLine (R5.1)', () => {
   it('takes the first block for a line before all, and -1 for none', () => {
     expect(blockForLine([3, 8], 1)).toBe(0)
     expect(blockForLine([], 5)).toBe(-1)
+  })
+})
+
+describe('textMatches and matchForRequest (R2.11)', () => {
+  it('finds matches ignoring case, with their lines', () => {
+    expect(textMatches('Foo bar\nbaz foo\n\nFOO', 'foo')).toEqual([
+      { from: 0, to: 3, line: 1 },
+      { from: 12, to: 15, line: 2 },
+      { from: 18, to: 21, line: 4 },
+    ])
+    expect(textMatches('abc', '')).toEqual([])
+    expect(textMatches('abc', 'x')).toEqual([])
+  })
+  it('takes the first match at or below the heading, else the first', () => {
+    expect(matchForRequest([2, 5, 9], { headingLine: 5 })).toBe(1)
+    expect(matchForRequest([2, 5, 9], { headingLine: 6 })).toBe(2)
+    expect(matchForRequest([2, 5, 9], { headingLine: 10 })).toBe(0)
+  })
+  it('lets the heading win over the line', () => {
+    expect(matchForRequest([2, 5, 9], { headingLine: 6, line: 2 })).toBe(2)
+  })
+  it('takes the match nearest the line, the earlier on a tie', () => {
+    expect(matchForRequest([2, 5, 9], { line: 8 })).toBe(2)
+    expect(matchForRequest([2, 6], { line: 4 })).toBe(0)
+    expect(matchForRequest([2, 5, 9], { line: 1 })).toBe(0)
+  })
+  it('takes the first without a heading or a line, and -1 without matches', () => {
+    expect(matchForRequest([3, 4])).toBe(0)
+    expect(matchForRequest([], { line: 3 })).toBe(-1)
   })
 })
