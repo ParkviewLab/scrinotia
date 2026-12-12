@@ -4,6 +4,24 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.31.0] - 2026-12-12
+
+### Highlights
+
+Links to headings and blocks now scroll to their target rather than opening the note at the top, and a new search-link form (`[[Note#Heading:~:text=the words]]` and its Markdown-link equivalent) opens a note at the matching words, highlighting them as a search result without the find bar; if the place is missing, the note opens at its top with a message. Copy Link to Selection, available from the Edit menu and both right-click menus, writes such a link for the selected text, and is offered only when following it would land back on that selection. Wikilinks written inside tables with an escaped alias pipe (`\|`) are now parsed correctly, so they resolve, appear in outgoing links and backlinks, and are updated on rename instead of pointing at a note name ending in a backslash.
+
+### Features
+
+- Search-links, and links that land on headings and blocks (R4.1) (#169)
+
+### Bug fixes
+
+- Follow a wikilink whose alias pipe is escaped in a table (#168)
+
+### Docs
+
+- README version line for v0.31.0 (#170)
+
 ## [v0.30.1] - 2026-12-12
 
 ### Highlights
