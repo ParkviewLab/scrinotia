@@ -42,7 +42,7 @@ export async function currentState() {
     note: process.platform === 'win32' && folder.includes('%') ? 'The folder\'s path contains %, which cmd.exe expands even inside quotes: run these commands in PowerShell.' : null,
     plugin,
     marketplace,
-    action: actionFor(plugin.state),
+    action: actionFor(plugin.state, marketplace.state),
     claude: path ? { path, runnable: isRunnable(path) } : null,
   }
 }
