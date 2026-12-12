@@ -1,0 +1,7 @@
+{
+  "name": "scrinotia",
+  "description": "Scrinotia for Claude Code: the scrinotia-search-report skill, which writes the findings of a vault search as a note of search-links",
+  "author": { "name": "Gary Frattarola" },
+  "homepage": "https://github.com/ParkviewLab/scrinotia",
+  "license": "AGPL-3.0-or-later"
+}
