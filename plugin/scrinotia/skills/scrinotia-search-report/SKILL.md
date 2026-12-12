@@ -1,6 +1,6 @@
 ---
 name: scrinotia-search-report
-description: Search a Markdown vault for a subject and write the findings as a search report, an ordinary note whose search-links open each finding at its exact words in Scrinotia. Use when asked to "search the vault for X", "find everything in the Library about X", or to write a search report.
+description: Search a Markdown vault for a subject and write the findings as a search report, an ordinary note whose search-links open each finding at its exact words in Scrinotia. Use when asked to "search the vault for X", "find everything in the vault about X", or to write a search report.
 ---
 
 # Search report

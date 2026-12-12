@@ -13,9 +13,10 @@
 // No Electron import: the app's folders and version are passed in, so the
 // module is tested as plain Node.
 
-import { readFile, writeFile, readdir, mkdir, rename, rm, stat } from 'node:fs/promises'
-import { join, dirname, relative, delimiter } from 'node:path'
+import { readFile, writeFile, readdir, mkdir, rename, rm, rmdir, stat } from 'node:fs/promises'
+import { join, dirname, relative, delimiter, resolve } from 'node:path'
 import { execFile } from 'node:child_process'
+import { compareVersions } from '../shared/version.js'
 
 export const MARKET = 'scrinotia'
 export const PLUGIN = 'scrinotia'
@@ -59,6 +60,17 @@ export async function writeMarketplace(from, version, to) {
   const shipped = await filesUnder(from)
   for (const rel of shipped) await put(join(to, rel), stamp(rel, await readFile(join(from, rel)), version))
   for (const rel of await filesUnder(to).catch(() => [])) if (!shipped.includes(rel)) await rm(join(to, rel), { force: true })
+  await pruneEmpty(to)
+}
+
+// Removes the folders under `dir` that hold nothing, deepest first; `dir` itself stays.
+async function pruneEmpty(dir) {
+  for (const d of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (!d.isDirectory()) continue
+    const sub = join(dir, d.name)
+    await pruneEmpty(sub)
+    if ((await readdir(sub).catch(() => [1])).length === 0) await rmdir(sub).catch(() => {})
+  }
 }
 
 const readJson = async (file) => {
@@ -73,25 +85,45 @@ const readJson = async (file) => {
 // Claude Code reads it, else .claude in the home folder.
 export const claudeConfigDir = (env, home) => env.CLAUDE_CONFIG_DIR || join(home, '.claude')
 
-// What Claude Code has installed, against the app's `version`. Reads only.
-// `state` is 'ok', 'missing', 'disabled' (turned off in settings.json) or
-// 'version' (installed at another version).
+// What Claude Code has installed for the user, against the app's `version`.
+// Reads only. `state` is 'missing' (no user-scope install; an install for one
+// project or local scope alone does not count), 'ok', 'version' (another
+// version, older or not comparable) or 'newer' (newer than the app's).
+// `disabled` is true when settings.json turns the plugin off, whatever its version.
 export async function pluginStatus(version, configDir) {
   const installed = await readJson(join(configDir, 'plugins', 'installed_plugins.json'))
   const entries = installed?.plugins?.[PLUGIN_ID]
-  const entry = Array.isArray(entries) ? (entries.find((e) => e?.scope === 'user') ?? entries[0]) : null
+  const entry = Array.isArray(entries) ? entries.find((e) => e?.scope === 'user') : null
   const settings = await readJson(join(configDir, 'settings.json'))
+  const disabled = !!entry && settings?.enabledPlugins?.[PLUGIN_ID] === false
   let state = 'ok'
   if (!entry) state = 'missing'
-  else if (settings?.enabledPlugins?.[PLUGIN_ID] === false) state = 'disabled'
-  else if (entry.version !== version) state = 'version'
-  return { state, installedVersion: entry?.version ?? null, version }
+  else if (entry.version !== version) state = compareVersions(entry.version, version) === 1 ? 'newer' : 'version'
+  return { state, disabled, installedVersion: entry?.version ?? null, version }
+}
+
+// Where Claude Code has the marketplace `scrinotia` from, read from
+// known_marketplaces.json: 'absent' (not configured), 'same' (the folder
+// `folder`) or 'elsewhere' (another folder, or not a folder at all). Reads only.
+export async function marketplaceStatus(folder, configDir, platform = process.platform) {
+  const known = await readJson(join(configDir, 'plugins', 'known_marketplaces.json'))
+  const entry = known?.[MARKET]
+  if (!entry) return { state: 'absent', path: null }
+  const path = typeof entry.source?.path === 'string' ? entry.source.path : null
+  const norm = (p) => (platform === 'win32' ? resolve(p).toLowerCase() : resolve(p))
+  return { state: path && norm(path) === norm(folder) ? 'same' : 'elsewhere', path }
 }
 
 const isFile = (p) => stat(p).then((s) => s.isFile(), () => false)
 
+// Runs a program without a shell, its standard input closed at once so that a
+// prompt reads end-of-file and cannot hang it.
 const run = (file, args, opts = {}) =>
-  new Promise((resolve) => execFile(file, args, { timeout: 15000, windowsHide: true, ...opts }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })))
+  new Promise((done) => {
+    const child = execFile(file, args, { timeout: 15000, windowsHide: true, ...opts }, (err, stdout, stderr) => done({ err, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') }))
+    child.stdin?.on('error', () => {})
+    child.stdin?.end()
+  })
 
 // Finds Claude Code's `claude` command. A GUI app's PATH is often minimal (on
 // macOS it lacks the folders a shell adds), so the places Claude Code installs
@@ -120,37 +152,52 @@ export async function findClaude({ platform = process.platform, env = process.en
 // executable but not a .cmd or .bat shim (an npm install of Claude Code).
 export const isRunnable = (path, platform = process.platform) => !!path && (platform !== 'win32' || /\.exe$/i.test(path))
 
+// A word for a terminal: bare where it holds nothing a shell treats specially,
+// else quoted: single quotes on macOS and Linux, double quotes on Windows
+// (where cmd.exe still expands a % inside them; the window says so).
 const quote = (s, platform) => {
-  if (/^[\w@%+=:,./\\-]+$/.test(s)) return s
+  if (platform === 'win32' ? /^[\w@+=:,./\\-]+$/.test(s) : /^[\w@%+=:,./-]+$/.test(s)) return s
   return platform === 'win32' ? `"${s}"` : `'${s.replace(/'/g, `'\\''`)}'`
 }
 
-// Claude Code's own commands, as argument lists for `claude`: to add the
-// marketplace folder and install the plugin, and to update both afterwards.
-export function commandArgs(folder) {
+// Claude Code's own commands, as argument lists for `claude`.
+const ARGS = {
+  add: (folder) => ['plugin', 'marketplace', 'add', folder],
+  remove: ['plugin', 'marketplace', 'remove', MARKET],
+  refresh: ['plugin', 'marketplace', 'update', MARKET],
+  install: ['plugin', 'install', PLUGIN_ID],
+  update: ['plugin', 'update', PLUGIN_ID],
+}
+
+// The commands for an `action` ('install' or 'update') given where Claude Code
+// has the marketplace from (`marketplace`, from marketplaceStatus): the folder
+// is added where Claude Code has no marketplace of the name, the marketplace
+// is refreshed where it already points at the folder, and one that points
+// elsewhere is removed and added again, so that the plugin always comes from
+// the folder Scrinotia keeps.
+export function commandPlan(action, folder, marketplace) {
+  const step = action === 'update' ? ARGS.update : ARGS.install
+  if (marketplace === 'same') return [ARGS.refresh, step]
+  if (marketplace === 'elsewhere') return [ARGS.remove, ARGS.add(folder), step]
+  return [ARGS.add(folder), step]
+}
+
+// The commands as text for a terminal, the folder quoted where it needs it:
+// the first install, the update after an app update, and the move of a
+// marketplace that Claude Code has from another folder.
+export function commandTexts(folder, platform = process.platform) {
+  const text = (list) => list.map((args) => ['claude', ...args.map((a) => quote(a, platform))].join(' ')).join('\n')
   return {
-    install: [
-      ['plugin', 'marketplace', 'add', folder],
-      ['plugin', 'install', PLUGIN_ID],
-    ],
-    update: [
-      ['plugin', 'marketplace', 'update', MARKET],
-      ['plugin', 'update', PLUGIN_ID],
-    ],
+    install: text(commandPlan('install', folder, 'absent')),
+    update: text(commandPlan('update', folder, 'same')),
+    move: text([ARGS.remove, ARGS.add(folder)]),
   }
 }
 
-// The same commands as text for a terminal, the folder quoted where it needs it.
-export function commandTexts(folder, platform = process.platform) {
-  const text = (list) => list.map((args) => ['claude', ...args.map((a) => quote(a, platform))].join(' ')).join('\n')
-  const { install, update } = commandArgs(folder)
-  return { install: text(install), update: text(update) }
-}
-
 // What the Install or Update button does for a state: the plugin is installed
-// when it is missing and updated when it is of another version; otherwise
-// there is nothing to run (a plugin that is turned off is turned on in Claude
-// Code, not by reinstalling it).
+// when it is missing and updated when it is of another, older version;
+// otherwise there is nothing to run (a plugin that is turned off is turned on
+// in Claude Code, not by reinstalling it; one newer than the app's is left).
 export const actionFor = (state) => (state === 'missing' ? 'install' : state === 'version' ? 'update' : null)
 
 // Runs `claude` with each argument list in turn, without a shell, stopping at

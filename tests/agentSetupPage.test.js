@@ -14,8 +14,11 @@ import { commandTexts } from '../src/main/agentPlugin.js'
 const folder = '/data/claude-plugin'
 const state = (plugin, claude = { path: '/x/bin/claude', runnable: true }) => ({
   folder,
+  configDir: '/home/a/.claude',
+  note: null,
   texts: commandTexts(folder, 'linux'),
-  plugin: { installedVersion: null, version: '2.0.0', ...plugin },
+  marketplace: { state: 'absent', path: null },
+  plugin: { installedVersion: null, version: '2.0.0', disabled: false, ...plugin },
   action: { missing: 'install', version: 'update' }[plugin.state] ?? null,
   claude,
 })
@@ -52,10 +55,32 @@ describe('Agent Set-up page', () => {
     expect($('plugin').textContent).toContain('the version this Scrinotia carries')
     expect($('go').hidden).toBe(true)
   })
-  it('has no button, and says it is turned off, for a disabled plugin', async () => {
-    const { $ } = await open(state({ state: 'disabled', installedVersion: '2.0.0' }))
+  it('has no button, and says it is turned off, for a plugin that is turned off at the right version', async () => {
+    const { $ } = await open(state({ state: 'ok', disabled: true, installedVersion: '2.0.0' }))
     expect($('plugin').textContent).toContain('turned off')
     expect($('go').hidden).toBe(true)
+  })
+  it('says it is turned off and also offers Update when it is turned off and of another version', async () => {
+    const { $ } = await open(state({ state: 'version', disabled: true, installedVersion: '1.0.0' }))
+    expect($('plugin').textContent).toContain('turned off')
+    expect($('plugin').textContent).toContain('version 1.0.0')
+    expect($('go').hidden).toBe(false)
+    expect($('go').textContent).toBe('Update')
+  })
+  it('says a later installed version is newer than this app, with no button', async () => {
+    const { $ } = await open(state({ state: 'newer', installedVersion: '3.0.0' }))
+    expect($('plugin').textContent).toContain('newer than this app')
+    expect($('go').hidden).toBe(true)
+  })
+  it('shows which Claude Code folder was read', async () => {
+    const { $ } = await open(state({ state: 'missing' }))
+    expect($('config').textContent).toContain('/home/a/.claude')
+  })
+  it('lists the move of a marketplace from another folder, and shows a note about % where there is one', async () => {
+    const withNote = { ...state({ state: 'missing' }), note: 'The folder\'s path contains %' }
+    const { $ } = await open(withNote)
+    expect($('move').textContent).toBe('claude plugin marketplace remove scrinotia\nclaude plugin marketplace add /data/claude-plugin')
+    expect($('note').textContent).toContain('contains %')
   })
   it('says when Claude Code is not found, and offers no button', async () => {
     const { $ } = await open(state({ state: 'missing' }, null))

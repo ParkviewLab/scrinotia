@@ -34,16 +34,20 @@ let busy = false
 
 const PLUGIN_LINES = {
   missing: () => 'Not installed.',
-  disabled: (s) => 'Installed, version ' + s.plugin.installedVersion + ', but turned off. Turn it on in Claude Code (the /plugin command in a session); Install and Update do not turn it on.',
   version: (s) => 'Installed at version ' + s.plugin.installedVersion + '; this Scrinotia carries version ' + s.plugin.version + '. Update to bring it level.',
+  newer: (s) => 'Installed at version ' + s.plugin.installedVersion + ', which is newer than this app (version ' + s.plugin.version + '). Nothing to update here.',
   ok: (s) => 'Installed, version ' + s.plugin.installedVersion + ', the version this Scrinotia carries.',
 }
+const OFF = ' It is turned off: turn it on in Claude Code (the /plugin command in a session); Install and Update do not turn it on.'
 
 function render(s) {
   $('claude').textContent = s.claude
     ? 'Found: ' + s.claude.path + (s.claude.runnable ? '' : ' (a shell script, which Scrinotia cannot run; run the commands below by hand)')
     : 'Not found. Install Claude Code, then reopen this window; the commands below can be run once it is installed.'
-  $('plugin').textContent = PLUGIN_LINES[s.plugin.state](s)
+  $('plugin').textContent = PLUGIN_LINES[s.plugin.state](s) + (s.plugin.disabled ? OFF : '')
+  $('config').textContent = "Read from Claude Code's folder " + s.configDir + '.'
+  $('note').textContent = s.note || ''
+  $('move').textContent = s.texts.move
   const go = $('go')
   const can = s.action && s.claude && s.claude.runnable
   go.hidden = !can
@@ -103,6 +107,7 @@ export function agentSetupPage() {
 <p id="claude">Looking…</p>
 <h2>Plugin</h2>
 <p id="plugin">Looking…</p>
+<p id="config" class="muted"></p>
 <button id="go" hidden>Install</button>
 <pre id="out" hidden></pre>
 <p class="muted">Claude Code must be restarted, or <code>/reload-plugins</code> run in a session, for new sessions to see the plugin.</p>
@@ -111,6 +116,9 @@ export function agentSetupPage() {
 <div class="block"><pre id="install"></pre><button data-copy="install">Copy</button></div>
 <p>After an update of Scrinotia, update it:</p>
 <div class="block"><pre id="update"></pre><button data-copy="update">Copy</button></div>
+<p>If Claude Code already has a marketplace named <code>scrinotia</code> from another folder, remove it and add this one before either of the above (the button does this itself):</p>
+<div class="block"><pre id="move"></pre><button data-copy="move">Copy</button></div>
+<p id="note" class="muted"></p>
 </main>
 <script>${SCRIPT}</script>`
 }

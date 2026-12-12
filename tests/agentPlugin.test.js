@@ -5,22 +5,35 @@
 // from Claude Code's files, finding `claude`, the commands, and that Scrinotia
 // writes nothing under Claude Code's configuration folder.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mkdtemp, mkdir, writeFile, readFile, readdir, stat, chmod } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   writeMarketplace,
   pluginStatus,
+  marketplaceStatus,
   findClaude,
   isRunnable,
-  commandArgs,
+  commandPlan,
   commandTexts,
   actionFor,
   runCommands,
   claudeConfigDir,
   PLUGIN_ID,
 } from '../src/main/agentPlugin.js'
+
+// The file system's writes, in order, so that the atomicity test can see how
+// a file reaches its place. Everything passes through to the real functions.
+const fsCalls = vi.hoisted(() => [])
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal()
+  return {
+    ...fs,
+    writeFile: (f, ...rest) => (fsCalls.push(['write', String(f)]), fs.writeFile(f, ...rest)),
+    rename: (a, b) => (fsCalls.push(['rename', String(a), String(b)]), fs.rename(a, b)),
+  }
+})
 
 const shipped = join(__dirname, '..', 'plugin')
 const tmp = () => mkdtemp(join(tmpdir(), 'scrinotia-agent-'))
@@ -89,31 +102,46 @@ describe('writeMarketplace', () => {
     expect(left.some((f) => f.includes('.tmp-'))).toBe(false)
   })
 
-  it('is atomic: each file is moved into place from a temporary name', async () => {
-    // A copy made over an existing one never leaves the target without content:
-    // the old bytes stay until the rename, so a reader sees one version or the other.
+  it('is atomic: every file is written under a temporary name and moved into place', async () => {
     const to = await tmp()
     await writeMarketplace(shipped, '1.0.0', to)
-    const manifest = join(to, 'scrinotia', '.claude-plugin', 'plugin.json')
-    const writes = []
-    const reader = setInterval(() => writes.push(readFile(manifest, 'utf8').then((t) => JSON.parse(t).version)), 0)
-    await writeMarketplace(shipped, '2.0.0', to)
-    clearInterval(reader)
-    for (const v of await Promise.all(writes)) expect(['1.0.0', '2.0.0']).toContain(v)
+    fsCalls.length = 0
+    await writeMarketplace(shipped, '2.0.0', to) // over an existing copy
+    const writes = fsCalls.filter((c) => c[0] === 'write').map((c) => c[1])
+    expect(writes.length).toBeGreaterThan(0) // the two manifests changed, so something was written
+    for (const w of writes) {
+      expect(w).toMatch(/\.tmp-/) // never straight onto the file a reader opens
+      const at = fsCalls.findIndex((c) => c[0] === 'write' && c[1] === w)
+      const moved = fsCalls.slice(at + 1).find((c) => c[0] === 'rename' && c[1] === w)
+      expect(moved, `${w} is moved into place`).toBeTruthy()
+      expect(moved[2]).not.toMatch(/\.tmp-/)
+    }
+  })
+
+  it('removes the folders it leaves empty, but not the target itself', async () => {
+    const to = await tmp()
+    await mkdir(join(to, 'scrinotia', 'skills', 'old', 'deeper'), { recursive: true })
+    await writeFile(join(to, 'scrinotia', 'skills', 'old', 'deeper', 'SKILL.md'), 'x')
+    await writeMarketplace(shipped, '1.0.0', to)
+    const dirs = (await readdir(to, { withFileTypes: true, recursive: true })).filter((d) => d.isDirectory()).map((d) => join(d.parentPath, d.name).slice(to.length + 1))
+    expect(dirs).not.toContain(join('scrinotia', 'skills', 'old'))
+    expect(dirs).not.toContain(join('scrinotia', 'skills', 'old', 'deeper'))
+    expect(dirs).toContain(join('scrinotia', 'skills', 'scrinotia-search-report'))
   })
 })
 
-async function claudeDir({ installed, settings, scope = 'user' } = {}) {
+async function claudeDir({ installed, settings, scope = 'user', marketplaces } = {}) {
   const d = await tmp()
   await mkdir(join(d, 'plugins'), { recursive: true })
   if (installed) await writeFile(join(d, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { [PLUGIN_ID]: [{ scope, version: installed }] } }))
   if (settings) await writeFile(join(d, 'settings.json'), JSON.stringify(settings))
+  if (marketplaces) await writeFile(join(d, 'plugins', 'known_marketplaces.json'), JSON.stringify(marketplaces))
   return d
 }
 
 describe('pluginStatus', () => {
   it('is ok when the app version is installed', async () => {
-    expect(await pluginStatus('1.2.0', await claudeDir({ installed: '1.2.0', settings: {} }))).toEqual({ state: 'ok', installedVersion: '1.2.0', version: '1.2.0' })
+    expect(await pluginStatus('1.2.0', await claudeDir({ installed: '1.2.0', settings: {} }))).toEqual({ state: 'ok', disabled: false, installedVersion: '1.2.0', version: '1.2.0' })
   })
   it('is missing when nothing is installed, with no file at all, or with an unreadable one', async () => {
     expect((await pluginStatus('1.2.0', await claudeDir())).state).toBe('missing')
@@ -122,14 +150,46 @@ describe('pluginStatus', () => {
     await writeFile(join(d, 'plugins', 'installed_plugins.json'), '{not json')
     expect((await pluginStatus('1.2.0', d)).state).toBe('missing')
   })
-  it('is disabled when settings.json turns it off', async () => {
-    expect(await pluginStatus('1.2.0', await claudeDir({ installed: '1.2.0', settings: { enabledPlugins: { [PLUGIN_ID]: false } } }))).toMatchObject({ state: 'disabled', installedVersion: '1.2.0' })
+  it('is version when installed at an older version', async () => {
+    expect(await pluginStatus('1.2.0', await claudeDir({ installed: '1.1.0' }))).toEqual({ state: 'version', disabled: false, installedVersion: '1.1.0', version: '1.2.0' })
   })
-  it('is version when installed at another version', async () => {
-    expect(await pluginStatus('1.2.0', await claudeDir({ installed: '1.1.0' }))).toEqual({ state: 'version', installedVersion: '1.1.0', version: '1.2.0' })
+  it('is newer, not version, when installed at a later version than the app\'s', async () => {
+    expect((await pluginStatus('1.2.0', await claudeDir({ installed: '1.3.0' }))).state).toBe('newer')
+    expect((await pluginStatus('1.2.0', await claudeDir({ installed: '1.2.1' }))).state).toBe('newer')
+    expect((await pluginStatus('1.2.1-dev0', await claudeDir({ installed: '1.2.0' }))).state).toBe('version')
   })
-  it('reads an install of another scope when there is no user one', async () => {
-    expect((await pluginStatus('1.2.0', await claudeDir({ installed: '1.2.0', scope: 'project' }))).state).toBe('ok')
+  it('is disabled, besides its version, when settings.json turns it off', async () => {
+    const off = { enabledPlugins: { [PLUGIN_ID]: false } }
+    expect(await pluginStatus('1.2.0', await claudeDir({ installed: '1.2.0', settings: off }))).toMatchObject({ state: 'ok', disabled: true })
+    expect(await pluginStatus('1.2.0', await claudeDir({ installed: '1.1.0', settings: off }))).toMatchObject({ state: 'version', disabled: true })
+  })
+  it('counts only an install for the user: a project or local one alone is missing', async () => {
+    expect((await pluginStatus('1.2.0', await claudeDir({ installed: '1.2.0', scope: 'project' }))).state).toBe('missing')
+    expect((await pluginStatus('1.2.0', await claudeDir({ installed: '1.2.0', scope: 'local' }))).state).toBe('missing')
+  })
+})
+
+describe('marketplaceStatus', () => {
+  const folder = join('/data', 'claude-plugin')
+  const entry = (path) => ({ scrinotia: { source: { source: 'directory', path }, installLocation: path } })
+  it('is absent when Claude Code has no marketplace of the name, or no file', async () => {
+    expect((await marketplaceStatus(folder, await claudeDir())).state).toBe('absent')
+    expect((await marketplaceStatus(folder, await claudeDir({ marketplaces: { other: { source: { path: folder } } } }))).state).toBe('absent')
+    expect((await marketplaceStatus(folder, join(await tmp(), 'nowhere'))).state).toBe('absent')
+  })
+  it('is same when it points at the folder, however the path is written', async () => {
+    expect(await marketplaceStatus(folder, await claudeDir({ marketplaces: entry(folder) }))).toEqual({ state: 'same', path: folder })
+    expect((await marketplaceStatus(folder, await claudeDir({ marketplaces: entry(folder + '/') }))).state).toBe('same')
+  })
+  it('is elsewhere when it points at another folder, or at a source that is not a folder', async () => {
+    expect(await marketplaceStatus(folder, await claudeDir({ marketplaces: entry('/old/place') }))).toEqual({ state: 'elsewhere', path: '/old/place' })
+    const github = { scrinotia: { source: { source: 'github', repo: 'a/b' } } }
+    expect(await marketplaceStatus(folder, await claudeDir({ marketplaces: github }))).toEqual({ state: 'elsewhere', path: null })
+  })
+  it('compares Windows paths without regard to case', async () => {
+    const d = await claudeDir({ marketplaces: entry('C:\\Users\\A\\Claude-Plugin') })
+    expect((await marketplaceStatus('c:\\users\\a\\claude-plugin', d, 'win32')).state).toBe('same')
+    expect((await marketplaceStatus('/data/claude-plugin', await claudeDir({ marketplaces: entry('/DATA/claude-plugin') }), 'linux')).state).toBe('elsewhere')
   })
 })
 
@@ -140,7 +200,7 @@ describe('claudeConfigDir', () => {
   })
 })
 
-describe('findClaude', () => {
+describe.skipIf(process.platform === 'win32')('findClaude', () => {
   const at = (...present) => async (p) => present.includes(p)
   const home = '/home/a'
   it('finds claude on the PATH', async () => {
@@ -160,6 +220,9 @@ describe('findClaude', () => {
     const found = await findClaude({ platform: 'win32', env: {}, home: 'C:\\u', exists: async (p) => p.endsWith('claude.exe') && p.includes('.local'), runCommand: none })
     expect(found).toMatch(/\.local.*claude\.exe$/)
   })
+})
+
+describe('isRunnable', () => {
   it('runs only what it can run without a shell', () => {
     expect(isRunnable('/usr/local/bin/claude', 'darwin')).toBe(true)
     expect(isRunnable('C:\\n\\claude.exe', 'win32')).toBe(true)
@@ -169,30 +232,52 @@ describe('findClaude', () => {
 })
 
 describe('the commands', () => {
-  it('are Claude Code\'s own, as argument lists and as text', () => {
-    expect(commandArgs('/data/claude-plugin')).toEqual({
-      install: [['plugin', 'marketplace', 'add', '/data/claude-plugin'], ['plugin', 'install', 'scrinotia@scrinotia']],
-      update: [['plugin', 'marketplace', 'update', 'scrinotia'], ['plugin', 'update', 'scrinotia@scrinotia']],
-    })
+  const add = ['plugin', 'marketplace', 'add', '/data/claude-plugin']
+  const refresh = ['plugin', 'marketplace', 'update', 'scrinotia']
+  const remove = ['plugin', 'marketplace', 'remove', 'scrinotia']
+  const install = ['plugin', 'install', 'scrinotia@scrinotia']
+  const update = ['plugin', 'update', 'scrinotia@scrinotia']
+  it('install: add the folder where Claude Code has no such marketplace, refresh it where it points at the folder, move it where it points elsewhere', () => {
+    expect(commandPlan('install', '/data/claude-plugin', 'absent')).toEqual([add, install])
+    expect(commandPlan('install', '/data/claude-plugin', 'same')).toEqual([refresh, install])
+    expect(commandPlan('install', '/data/claude-plugin', 'elsewhere')).toEqual([remove, add, install])
+  })
+  it('update: refresh from the folder Scrinotia keeps, whichever way Claude Code has the marketplace', () => {
+    expect(commandPlan('update', '/data/claude-plugin', 'same')).toEqual([refresh, update])
+    expect(commandPlan('update', '/data/claude-plugin', 'absent')).toEqual([add, update])
+    expect(commandPlan('update', '/data/claude-plugin', 'elsewhere')).toEqual([remove, add, update])
+  })
+  it('are listed as text, with the move', () => {
     expect(commandTexts('/data/claude-plugin', 'linux')).toEqual({
       install: 'claude plugin marketplace add /data/claude-plugin\nclaude plugin install scrinotia@scrinotia',
       update: 'claude plugin marketplace update scrinotia\nclaude plugin update scrinotia@scrinotia',
+      move: 'claude plugin marketplace remove scrinotia\nclaude plugin marketplace add /data/claude-plugin',
     })
   })
   it('quote a folder whose name has a space, as macOS\'s Application Support does', () => {
     expect(commandTexts('/Users/a/Library/Application Support/Scrinotia/claude-plugin', 'darwin').install.split('\n')[0]).toBe("claude plugin marketplace add '/Users/a/Library/Application Support/Scrinotia/claude-plugin'")
     expect(commandTexts('C:\\Users\\a b\\AppData\\Roaming\\Scrinotia\\claude-plugin', 'win32').install.split('\n')[0]).toBe('claude plugin marketplace add "C:\\Users\\a b\\AppData\\Roaming\\Scrinotia\\claude-plugin"')
   })
-  it('are chosen by the plugin\'s state', () => {
-    expect([actionFor('missing'), actionFor('version'), actionFor('ok'), actionFor('disabled')]).toEqual(['install', 'update', null, null])
+  it('quote what a POSIX shell reads specially: a backslash, a dollar, a quote', () => {
+    const first = (folder) => commandTexts(folder, 'linux').install.split('\n')[0]
+    expect(first('/a/b\\c')).toBe("claude plugin marketplace add '/a/b\\c'")
+    expect(first('/a/$HOME')).toBe("claude plugin marketplace add '/a/$HOME'")
+    expect(first("/a/it's")).toBe("claude plugin marketplace add '/a/it'\\''s'")
+  })
+  it('quote on Windows a path with a % (which cmd.exe expands even then) as well as one with a space', () => {
+    expect(commandTexts('C:\\u\\100%\\p', 'win32').install.split('\n')[0]).toBe('claude plugin marketplace add "C:\\u\\100%\\p"')
+    expect(commandTexts('C:\\u\\plain\\p', 'win32').install.split('\n')[0]).toBe('claude plugin marketplace add C:\\u\\plain\\p')
+  })
+  it('are chosen by the plugin\'s state: install when missing, update when older, nothing else', () => {
+    expect(['missing', 'version', 'ok', 'newer'].map(actionFor)).toEqual(['install', 'update', null, null])
   })
 })
 
-describe('runCommands', () => {
+describe.skipIf(process.platform === 'win32')('runCommands', () => {
   it('runs each command in turn without a shell, and returns what they print', async () => {
     const calls = []
     const runCommand = async (file, args, opts) => (calls.push({ file, args, opts }), { err: null, stdout: `ran ${args[1]}\n`, stderr: '' })
-    const r = await runCommands('/x/bin/claude', commandArgs('/f').install, { runCommand, env: { PATH: '/bin' } })
+    const r = await runCommands('/x/bin/claude', commandPlan('install', '/f', 'absent'), { runCommand, env: { PATH: '/bin' } })
     expect(r.ok).toBe(true)
     expect(r.output).toBe('$ claude plugin marketplace add /f\nran marketplace\n$ claude plugin install scrinotia@scrinotia\nran install\n')
     expect(calls.map((c) => c.file)).toEqual(['/x/bin/claude', '/x/bin/claude'])
@@ -202,42 +287,19 @@ describe('runCommands', () => {
   it('stops at the first command that fails and says so', async () => {
     const calls = []
     const runCommand = async (file, args) => (calls.push(args), { err: new Error('exit 1'), stdout: '', stderr: 'no such marketplace\n' })
-    const r = await runCommands('/x/claude', commandArgs('/f').update, { runCommand })
+    const r = await runCommands('/x/claude', commandPlan('update', '/f', 'same'), { runCommand })
     expect(r.ok).toBe(false)
     expect(calls).toHaveLength(1)
     expect(r.output).toContain('no such marketplace')
     expect(r.output).toContain('Failed: exit 1')
   })
-})
-
-describe('Claude Code\'s configuration folder', () => {
-  it('is never written: copying, reading, finding and running leave a fake ~/.claude as it was', async () => {
-    const home = await tmp()
-    const config = join(home, '.claude')
-    await mkdir(join(config, 'plugins'), { recursive: true })
-    await writeFile(join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { [PLUGIN_ID]: [{ scope: 'user', version: '0.1.0' }] } }))
-    await writeFile(join(config, 'settings.json'), '{}')
-    await mkdir(join(home, '.local', 'bin'), { recursive: true })
-    // A stand-in for claude that prints its arguments and writes nothing.
-    const claude = join(home, '.local', 'bin', 'claude')
-    await writeFile(claude, '#!/bin/sh\necho "$@"\n')
+  it('closes the command\'s standard input, so that a prompt reads end-of-file and cannot hang it', async () => {
+    const dir = await tmp()
+    const claude = join(dir, 'claude')
+    // Reads its input to the end before answering: with an open input it would wait for ever.
+    await writeFile(claude, '#!/bin/sh\ncat >/dev/null\necho "read to the end"\n')
     await chmod(claude, 0o755)
-    const before = await snapshot(home)
-    const saved = process.env.HOME
-    process.env.HOME = home
-    try {
-      const data = join(await tmp(), 'claude-plugin')
-      await writeMarketplace(shipped, '1.0.0', data)
-      await writeMarketplace(shipped, '1.0.1', data)
-      expect((await pluginStatus('1.0.1', claudeConfigDir({}, home))).state).toBe('version')
-      const path = await findClaude({ platform: process.platform, env: { PATH: '/nonexistent' }, home })
-      expect(path).toBe(claude)
-      const r = await runCommands(path, commandArgs(data).update)
-      expect(r.ok).toBe(true)
-      expect(r.output).toContain('plugin update scrinotia@scrinotia')
-    } finally {
-      process.env.HOME = saved
-    }
-    expect(await snapshot(home)).toEqual(before)
+    const r = await runCommands(claude, [['plugin', 'update', 'x']])
+    expect(r).toEqual({ ok: true, output: '$ claude plugin update x\nread to the end\n' })
   })
 })

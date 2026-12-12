@@ -10,7 +10,7 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { agentSetupPage } from './agentSetupPage.js'
-import { writeMarketplace, pluginStatus, findClaude, isRunnable, commandArgs, commandTexts, actionFor, runCommands, claudeConfigDir } from './agentPlugin.js'
+import { writeMarketplace, pluginStatus, marketplaceStatus, findClaude, isRunnable, commandPlan, commandTexts, actionFor, runCommands, claudeConfigDir } from './agentPlugin.js'
 
 // The plugin's folder of its own, in the app's data folder (R6.5).
 const marketFolder = () => join(app.getPath('userData'), 'claude-plugin')
@@ -18,38 +18,61 @@ const marketFolder = () => join(app.getPath('userData'), 'claude-plugin')
 // repository's plugin/ folder in development.
 const shippedPlugin = () => (app.isPackaged ? join(process.resourcesPath, 'plugin') : join(app.getAppPath(), 'plugin'))
 
-// Copies the plugin at the app's version. Called at each start; Install waits for it.
+// Copies the plugin at the app's version. Called at each start; Install runs
+// it again if the copy at start failed.
 let copied = Promise.resolve()
 export function installAgentPlugin() {
-  copied = writeMarketplace(shippedPlugin(), app.getVersion(), marketFolder())
+  copied = (async () => writeMarketplace(shippedPlugin(), app.getVersion(), marketFolder()))()
   copied.catch((err) => console.error('Claude Code plugin not copied:', err))
   return copied
 }
 
-async function currentState() {
+export async function currentState() {
   const folder = marketFolder()
+  const configDir = claudeConfigDir(process.env, homedir())
   const path = await findClaude({ home: homedir() })
-  const plugin = await pluginStatus(app.getVersion(), claudeConfigDir(process.env, homedir()))
-  return { folder, texts: commandTexts(folder), plugin, action: actionFor(plugin.state), claude: path ? { path, runnable: isRunnable(path) } : null }
+  const plugin = await pluginStatus(app.getVersion(), configDir)
+  const marketplace = await marketplaceStatus(folder, configDir)
+  return {
+    folder,
+    configDir,
+    texts: commandTexts(folder),
+    // cmd.exe expands a % even inside double quotes, so a folder holding one
+    // cannot be typed there as it stands.
+    note: process.platform === 'win32' && folder.includes('%') ? 'The folder\'s path contains %, which cmd.exe expands even inside quotes: run these commands in PowerShell.' : null,
+    plugin,
+    marketplace,
+    action: actionFor(plugin.state),
+    claude: path ? { path, runnable: isRunnable(path) } : null,
+  }
 }
 
 let win = null
 let running = false
+
+// Runs the commands for the button; the state is re-read afterwards.
+export async function performInstall() {
+  const before = await currentState()
+  if (!before.action || !before.claude?.runnable) return { ok: false, output: 'Nothing to run.\n', state: before }
+  try {
+    await copied
+  } catch {
+    try {
+      await installAgentPlugin()
+    } catch (err) {
+      return { ok: false, output: `The plugin could not be copied to ${before.folder}: ${err.message}\n`, state: before }
+    }
+  }
+  const result = await runCommands(before.claude.path, commandPlan(before.action, before.folder, before.marketplace.state))
+  return { ...result, state: await currentState() }
+}
 
 async function install(e) {
   if (!win || e.sender !== win.webContents) throw new Error('not from the Agent Set-up window')
   if (running) throw new Error('already running')
   running = true
   try {
-    const before = await currentState()
-    if (!before.action || !before.claude?.runnable) return { ok: false, output: 'Nothing to run.\n', state: before }
-    try {
-      await copied
-    } catch (err) {
-      return { ok: false, output: `The plugin could not be copied to ${before.folder}: ${err.message}\n`, state: before }
-    }
-    const result = await runCommands(before.claude.path, commandArgs(before.folder)[before.action])
-    return { ...result, state: await currentState() }
+    return await performInstall()
   } finally {
     running = false
   }
