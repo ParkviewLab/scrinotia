@@ -9,6 +9,7 @@ import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 import katex from 'katex'
 import { splitLink } from '../../shared/markdown.js'
+import { placeOfSubpath } from '../../shared/searchLinks.js'
 import { tokenLines, listItemLines, keptEnds } from './sourceLines.js'
 import { highlightCodeBlocks } from './editor/codeLanguages.js'
 
@@ -104,7 +105,9 @@ export function createPreview({ assetUrl, resolves, resolvePath = () => null, at
           return { type: 'wikilink', raw: m[0], embed: m[1] === '!', body: m[2] }
         },
         renderer(token) {
-          const { target, subpath, alias } = splitLink(token.body)
+          const { target, subpath: written, alias } = splitLink(token.body)
+          // A search-link's words are never shown, nor sought by an embed (R4.1).
+          const subpath = placeOfSubpath(written)
           const label = escapeHtml(alias ?? (target || `#${subpath ?? ''}`) + (alias || !subpath || !target ? '' : ` › ${subpath}`))
           const ref = escapeHtml(token.body.split('|')[0])
           // An embedded base becomes a placeholder that the app fills with

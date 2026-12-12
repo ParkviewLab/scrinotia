@@ -8,6 +8,7 @@
 
 import { parseLinks, parseTags } from '../shared/markdown.js'
 import { resolveLink, resolveRelative } from '../shared/links.js'
+import { placeOfSubpath } from '../shared/searchLinks.js'
 import { parse as parseYaml } from 'yaml'
 import MiniSearch from 'minisearch'
 import { htmlText } from './htmlText.js'
@@ -205,7 +206,7 @@ export function createIndex({ list, read, stat = null }) {
     const note = notes.get(source)
     if (!note) return []
     return note.links.map((link) => ({
-      text: link.alias ?? (link.target || `#${link.subpath ?? ''}`),
+      text: link.alias ?? (link.target || `#${placeOfSubpath(link.subpath) ?? ''}`),
       target: link.target,
       embed: link.embed,
       resolved: resolveEntry(link, source, files),
