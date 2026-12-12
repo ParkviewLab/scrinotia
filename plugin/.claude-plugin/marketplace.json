@@ -1,0 +1,11 @@
+{
+  "name": "scrinotia",
+  "owner": { "name": "Scrinotia" },
+  "plugins": [
+    {
+      "name": "scrinotia",
+      "source": "./scrinotia",
+      "description": "Scrinotia for Claude Code: the scrinotia-search-report skill, which writes the findings of a vault search as a note of search-links"
+    }
+  ]
+}
