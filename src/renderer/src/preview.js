@@ -100,7 +100,9 @@ export function createPreview({ assetUrl, resolves, resolvePath = () => null, at
         level: 'inline',
         start: (src) => src.match(/!?\[\[/)?.index,
         tokenizer(src) {
-          const m = /^(!?)\[\[([^\]\n]+?)\]\]/.exec(src)
+          // A link ends at its first "]]", as in the editor's parser; a single
+          // "]" inside it is text (R4.1).
+          const m = /^(!?)\[\[((?:(?!\]\])[^\n])+?)\]\]/.exec(src)
           if (!m) return undefined
           return { type: 'wikilink', raw: m[0], embed: m[1] === '!', body: m[2] }
         },

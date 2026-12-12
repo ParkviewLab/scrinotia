@@ -226,12 +226,12 @@ describe('searchLinkFor (Copy Link to Selection, R4.1)', () => {
   it('is null where the note cannot be named in a wikilink', () => {
     expect(searchLinkFor({ text, from: 0, words: 'w', path: 'C# notes.md', files: ['C# notes.md'] })).toBeNull()
     expect(formatSearchLink({ target: 'a^b', heading: '', words: 'w' })).toBeNull()
-    expect(formatSearchLink({ target: 'a]b', heading: '', words: 'w' })).toBeNull()
-    expect(formatSearchLink({ target: 'T', heading: 'Arrays [0]', words: 'w' })).toBe('[[T#:~:text=w]]')
+    expect(formatSearchLink({ target: 'a]]b', heading: '', words: 'w' })).toBeNull()
+    expect(formatSearchLink({ target: 'a]b', heading: 'Arrays [0]', words: 'w' })).toBe('[[a]b#Arrays [0]:~:text=w]]')
     expect(formatSearchLink({ target: '', heading: '', words: 'w' })).toBeNull()
   })
   it('is null where the words hold | or ]] or are empty', () => {
-    for (const words of ['a | b', 'a ]] b', 'index arr[0] here', 'see [x]', '  ']) expect(searchLinkFor({ text, from: 0, words, path: 'Top.md', files })).toBeNull()
+    for (const words of ['a | b', 'a ]] b', 'a [[ b', '  ']) expect(searchLinkFor({ text, from: 0, words, path: 'Top.md', files })).toBeNull()
   })
 })
 
@@ -262,6 +262,35 @@ describe('searchLinkFor offers only a link that lands on the selection (R4.1)', 
   it('accepts a selection that starts on markup before its words', () => {
     const text = '# H\n\nSome **bold** words here.\n'
     expect(offer(text, '**bold** words', 'bold words')).toBe('[[J#H:~:text=bold words]]')
+  })
+})
+
+describe('words holding ] are quoted (R4.1)', () => {
+  const NOTE2 = '# H\n\nUse index arr[0] here, then see [x].\n\nShe said "hello" twice.\n'
+  it('writes quotes only where needed, escaping inner quotes', () => {
+    expect(formatSearchLink({ target: 'N', heading: 'H', words: 'index arr[0] here' })).toBe('[[N#H:~:text="index arr[0] here"]]')
+    expect(formatSearchLink({ target: 'N', heading: 'H', words: 'see [x]' })).toBe('[[N#H:~:text="see [x]"]]')
+    expect(formatSearchLink({ target: 'N', heading: 'H', words: '"hello" twice' })).toBe('[[N#H:~:text="\\"hello\\" twice"]]')
+    expect(formatSearchLink({ target: 'N', heading: 'H', words: 'said "hello" twice' })).toBe('[[N#H:~:text=said "hello" twice]]')
+  })
+  it('reads the quoted words back, unquoted', () => {
+    expect(readSubpath('H:~:text="see [x]"').words).toBe('see [x]')
+    expect(readSubpath('H:~:text="\\"hello\\" twice"').words).toBe('"hello" twice')
+    expect(readSubpath('H:~:text=index arr[0] here').words).toBe('index arr[0] here')
+  })
+  it('round-trips through both parsers and lands on the words', () => {
+    for (const words of ['index arr[0] here', 'see [x]', '"hello" twice']) {
+      const link = formatSearchLink({ target: 'N', heading: 'H', words })
+      const [parsed] = parseLinks(`A ${link} B`)
+      expect(`[[${parsed.target}#${parsed.subpath}]]`).toBe(link)
+      const at = locateSubpath(NOTE2, parsed.subpath)
+      expect(at.by).toBe('words')
+      expect(NOTE2.slice(at.from, at.to).toLowerCase()).toBe(words.toLowerCase())
+    }
+  })
+  it('lets Copy Link offer a selection ending in ]', () => {
+    const from = NOTE2.indexOf('see [x]')
+    expect(searchLinkFor({ text: NOTE2, from, to: from + 7, words: 'see [x]', path: 'N.md', files: ['N.md'] })).toBe('[[N#H:~:text="see [x]"]]')
   })
 })
 

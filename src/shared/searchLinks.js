@@ -15,6 +15,13 @@ const MARK = ':~:text='
 
 const headingKey = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 
+// Words may be written in double quotes, with any " inside them as \", so
+// that they can hold "]" or end with one: "see [x]" (R4.1). One pair of
+// surrounding quotes is taken off.
+function unquote(w) {
+  return w.length >= 2 && w.startsWith('"') && w.endsWith('"') ? w.slice(1, -1).replace(/\\"/g, '"') : w
+}
+
 // A link's subpath read as { heading, blockId, words }, each null when
 // absent. A heading path ("A#B") keeps only its last part, as embeds do.
 export function readSubpath(subpath) {
@@ -22,7 +29,7 @@ export function readSubpath(subpath) {
   const s = String(subpath)
   const at = s.indexOf(MARK)
   const head = (at < 0 ? s : s.slice(0, at)).trim()
-  const words = at < 0 ? null : s.slice(at + MARK.length).replace(/\s+/g, ' ').trim() || null
+  const words = at < 0 ? null : unquote(s.slice(at + MARK.length).replace(/\s+/g, ' ').trim()) || null
   if (head.startsWith('^')) return { heading: null, blockId: head.slice(1) || null, words }
   const heading = head ? head.split('#').pop().trim() || null : null
   return { heading, blockId: null, words }
@@ -137,7 +144,7 @@ export function locateSubpath(text, subpath) {
 }
 
 // Whether text can be written as a wikilink's target followed by "#".
-const writableTarget = (t) => t !== '' && !/[#|^\]]|\[\[/.test(t)
+const writableTarget = (t) => t !== '' && !/[#|^]|\[\[|\]\]/.test(t)
 
 // The text that names a note in a link, or null where none can be written
 // (R4.1, Copy Link to Selection): its name without ".md", or else the
@@ -156,15 +163,17 @@ export function linkTargetFor(path, files) {
 }
 
 // A search-link for the words, as Copy Link to Selection writes it, or null
-// when the words cannot be carried in a wikilink (empty, or holding "|" or
-// "]]"), or the target cannot be written (empty, or holding "#", "|", "^",
-// "[[" or "]]"). A heading that a wikilink cannot carry is left out.
+// when the words cannot be carried in a wikilink (empty, or holding "|", "[["
+// or "]]"), or the target cannot be written (empty, or holding "#", "|", "^",
+// "[[" or "]]"). Words holding "]", or beginning or ending with '"', are put
+// in quotes. A heading that a wikilink cannot carry is left out.
 export function formatSearchLink({ target, heading, words }) {
   const w = String(words ?? '').replace(/\s+/g, ' ').trim()
-  if (!writableTarget(String(target ?? '')) || !w || w.includes('|') || w.includes(']') || w.includes('[[')) return null
+  if (!writableTarget(String(target ?? '')) || !w || /\||\[\[|\]\]/.test(w)) return null
+  const written = /\]|^"|"$/.test(w) ? `"${w.replace(/"/g, '\\"')}"` : w
   const h = String(heading ?? '').replace(/\s+/g, ' ').trim()
-  const safeHeading = h && !/[|#\]]|\[\[/.test(h) && !h.includes(MARK) ? h : ''
-  return `[[${target}#${safeHeading}${MARK}${w}]]`
+  const safeHeading = h && !/[|#]|\[\[|\]\]/.test(h) && !h.includes(MARK) ? h : ''
+  return `[[${target}#${safeHeading}${MARK}${written}]]`
 }
 
 // The source offset at which a 1-based line begins (clamped to the text).

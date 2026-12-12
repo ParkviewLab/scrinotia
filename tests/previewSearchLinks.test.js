@@ -46,6 +46,14 @@ describe('search-links in the preview (R4.1)', () => {
     expect(a.getAttribute('data-wikilink')).toBe('Target#Far Heading:~:text=the far words')
   })
 
+  it('reads a link holding a single ], quoted or not, ending at the first ]]', () => {
+    for (const body of ['Target#Far Heading:~:text="see [x]"', 'Target#Far Heading:~:text=index arr[0] here']) {
+      const a = drawn(`A [[${body}]] B`).querySelector('a.wikilink')
+      expect(a.textContent).toBe('Target › Far Heading')
+      expect(a.getAttribute('data-wikilink')).toBe(body)
+    }
+  })
+
   it('shows the alias of a search-link and still carries the whole subpath', () => {
     const a = drawn('See [[Target#Far Heading:~:text=issue #12 is fixed|shown]].').querySelector('a.wikilink')
     expect(a.textContent).toBe('shown')
