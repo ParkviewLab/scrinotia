@@ -5,12 +5,14 @@ import {
   readSubpath,
   isSearchSubpath,
   placeOfSubpath,
+  placeLabel,
   locateSubpath,
   linkTargetFor,
   formatSearchLink,
   searchLinkFor,
   offsetOfLine,
 } from '../src/shared/searchLinks.js'
+import { resolveLink } from '../src/shared/links.js'
 import { splitLink, parseLinks } from '../src/shared/markdown.js'
 
 const NOTE = `---
@@ -60,6 +62,12 @@ describe('readSubpath', () => {
     expect(placeOfSubpath('H:~:text=w')).toBe('H')
     expect(placeOfSubpath(':~:text=w')).toBe(null)
     expect(placeOfSubpath('^id')).toBe('^id')
+  })
+  it('labels a link with no target by its place, or "this note" without one', () => {
+    expect(placeLabel('H:~:text=w')).toBe('#H')
+    expect(placeLabel('^id')).toBe('#^id')
+    expect(placeLabel(':~:text=w')).toBe('this note')
+    expect(placeLabel(null)).toBe('this note')
   })
 })
 
@@ -135,6 +143,12 @@ describe('locateSubpath', () => {
     expect(locateSubpath(NOTE, '^nope')).toMatchObject({ by: 'top', missing: 'block' })
     expect(locateSubpath(NOTE, null)).toMatchObject({ by: 'top', missing: null })
   })
+  it('lands a block id on a list item\'s continuation line on the item that starts it', () => {
+    const text = '# T\n\n- a\n- b\n  more ^id\n- c\n\npara one\npara two ^p\n'
+    expect(locateSubpath(text, '^id')).toMatchObject({ line: 4, endLine: 5, by: 'block' })
+    expect(locateSubpath(text, '^p')).toMatchObject({ line: 8, endLine: 9, by: 'block' })
+    expect(locateSubpath('1. a\n2. b\n   more\n   still ^n\n', '^n')).toMatchObject({ line: 2, endLine: 4 })
+  })
   it('lands a block that is a list item on its own line', () => {
     const text = '# T\n\n- one\n- two ^li\n'
     expect(locateSubpath(text, '^li')).toMatchObject({ line: 4, endLine: 4, by: 'block' })
@@ -143,6 +157,8 @@ describe('locateSubpath', () => {
 
 describe('linkTargetFor', () => {
   const files = ['a/Note.md', 'b/Note.md', 'c/Unique.md', 'x/a/Note.md', 'pic.png']
+  // What a wikilink of the target resolves to, from a note in every folder.
+  const reaches = (target, path, vault) => ['', ...new Set(vault.map((f) => f.slice(0, f.lastIndexOf('/') + 1)))].every((d) => resolveLink(target, `${d}_`, vault) === path)
   it('uses the name where it is unique', () => {
     expect(linkTargetFor('c/Unique.md', files)).toBe('Unique')
   })
@@ -150,8 +166,26 @@ describe('linkTargetFor', () => {
     expect(linkTargetFor('b/Note.md', files)).toBe('b/Note')
     expect(linkTargetFor('x/a/Note.md', files)).toBe('x/a/Note')
   })
-  it('falls back to the whole path when one path is the end of another', () => {
-    expect(linkTargetFor('a/Note.md', files)).toBe('a/Note')
+  it('names a note only by text that resolves to it from every folder', () => {
+    const vault = ['Plan.md', 'Notes/Plan.md', 'Notes/Deep/Other.md', 'Other.md', 'Solo/Only.md', 'Solo/Two.md', 'Two.md']
+    for (const path of ['Notes/Plan.md', 'Solo/Only.md', 'Solo/Two.md', 'Notes/Deep/Other.md']) {
+      const target = linkTargetFor(path, vault)
+      expect(target, path).not.toBeNull()
+      expect(reaches(target, path, vault), `${path} as ${target}`).toBe(true)
+    }
+    expect(linkTargetFor('Notes/Plan.md', vault)).toBe('Notes/Plan')
+    expect(linkTargetFor('Solo/Only.md', vault)).toBe('Only')
+  })
+  it('is null for a note whose name no text can single out', () => {
+    // "Plan" names the root note only for notes outside Notes/, since a name
+    // alone resolves to the file in the linking note's own folder first.
+    const vault = ['Plan.md', 'Notes/Plan.md']
+    expect(linkTargetFor('Plan.md', vault)).toBeNull()
+    // The path of one note is the end of another's, which wins in its folder.
+    expect(linkTargetFor('a/Note.md', files)).toBeNull()
+  })
+  it('is null where the text could not be written in a wikilink', () => {
+    for (const name of ['C# notes.md', 'a|b.md', 'a^b.md', 'a]]b.md', 'a[[b.md']) expect(linkTargetFor(name, [name])).toBeNull()
   })
 })
 
@@ -188,6 +222,11 @@ describe('searchLinkFor (Copy Link to Selection, R4.1)', () => {
   })
   it('qualifies a note whose name another file shares', () => {
     expect(searchLinkFor({ text, from: at('Intro'), words: 'Intro words.', path: 'notes/Other.md', files })).toBe('[[notes/Other#Top:~:text=Intro words.]]')
+  })
+  it('is null where the note cannot be named in a wikilink', () => {
+    expect(searchLinkFor({ text, from: 0, words: 'w', path: 'C# notes.md', files: ['C# notes.md'] })).toBeNull()
+    expect(formatSearchLink({ target: 'a^b', heading: '', words: 'w' })).toBeNull()
+    expect(formatSearchLink({ target: '', heading: '', words: 'w' })).toBeNull()
   })
   it('is null where the words hold | or ]] or are empty', () => {
     for (const words of ['a | b', 'a ]] b', '  ']) expect(searchLinkFor({ text, from: 0, words, path: 'Top.md', files })).toBeNull()

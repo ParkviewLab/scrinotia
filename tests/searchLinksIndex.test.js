@@ -92,4 +92,15 @@ describe('search-links in backlinks and outgoing links (R4.3)', () => {
     await index.rebuild()
     expect(index.outgoing('A.md').map((o) => o.text)).toEqual(['#Heading'])
   })
+
+  it('labels a same-note search-link with no heading "this note" and carries its subpath', async () => {
+    const index = memoryVault({ 'A.md': '# A\n\n[[#:~:text=w]] [[#Heading|alias]] [x](B.md#H:~:text=v)\n', 'B.md': '# H\n' })
+    await index.rebuild()
+    const out = index.outgoing('A.md')
+    expect(out.map((o) => [o.text, o.resolved, o.subpath])).toEqual([
+      ['this note', 'A.md', ':~:text=w'],
+      ['alias', 'A.md', 'Heading'],
+      ['B.md', 'B.md', 'H:~:text=v'],
+    ])
+  })
 })

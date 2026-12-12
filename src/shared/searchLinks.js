@@ -9,6 +9,7 @@
 
 import { listHeadings, stripFrontmatter } from './sections.js'
 import { locateRendered, headingPath } from './bookmarks.js'
+import { resolveLink } from './links.js'
 
 const MARK = ':~:text='
 
@@ -30,6 +31,14 @@ export function readSubpath(subpath) {
 // Whether a subpath is a search-link's.
 export function isSearchSubpath(subpath) {
   return subpath != null && String(subpath).includes(MARK)
+}
+
+// How a link with no target, which names a place in its own note, reads when
+// it has no shown text: its heading or block, or "this note" where it has
+// neither (a search-link of words alone).
+export function placeLabel(subpath) {
+  const place = placeOfSubpath(subpath)
+  return place ? `#${place}` : 'this note'
 }
 
 // The part of a subpath that names a heading or block, without the words:
@@ -59,6 +68,8 @@ const lineAt = (starts, pos) => {
   return lo + 1
 }
 
+const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s/
+
 // The 1-based lines of the paragraph or list item marked ^id, or null.
 function findBlock(text, id) {
   const lines = text.split('\n')
@@ -68,9 +79,9 @@ function findBlock(text, id) {
     if (/^\s*(```|~~~)/.test(lines[i])) inFence = !inFence
     if (inFence || !marker.test(lines[i])) continue
     let start = i
-    if (!/^\s*([-*+]|\d+[.)])\s/.test(lines[i])) {
-      while (start > 0 && lines[start - 1].trim() !== '' && !/^#{1,6}\s/.test(lines[start - 1])) start--
-    }
+    // A paragraph runs back to its first line; a list item's continuation
+    // line runs back to the line that starts the item, and no further.
+    while (!LIST_ITEM.test(lines[start]) && start > 0 && lines[start - 1].trim() !== '' && !/^#{1,6}\s/.test(lines[start - 1])) start--
     return { line: start + 1, endLine: i + 1 }
   }
   return null
@@ -125,30 +136,32 @@ export function locateSubpath(text, subpath) {
   return { ...top, missing }
 }
 
-// The text that names a note in a link: its name without ".md" where no
-// other file shares that name, else the shortest end of its path that no
-// other file shares (R4.1, Copy Link to Selection).
+// Whether text can be written as a wikilink's target followed by "#".
+const writableTarget = (t) => t !== '' && !/[#|^]|\[\[|\]\]/.test(t)
+
+// The text that names a note in a link, or null where none can be written
+// (R4.1, Copy Link to Selection): its name without ".md", or else the
+// shortest end of its path, that resolves to the note from a note in any
+// folder of the vault (R4.2), and holds nothing a wikilink cannot carry.
 export function linkTargetFor(path, files) {
-  const lower = (s) => s.toLowerCase()
   const parts = path.split('/')
-  const strip = (s) => s.replace(/\.md$/i, '')
+  const folders = [...new Set(files.map((f) => f.slice(0, f.lastIndexOf('/') + 1)))]
+  if (!folders.includes('')) folders.push('')
+  const sources = folders.map((d) => `${d}_`)
   for (let k = 1; k <= parts.length; k++) {
-    const end = lower(parts.slice(-k).join('/'))
-    const sharing = files.filter((f) => {
-      const lf = lower(f)
-      return lf === end || lf.endsWith('/' + end)
-    })
-    if (sharing.length <= 1) return strip(parts.slice(-k).join('/'))
+    const target = parts.slice(-k).join('/').replace(/\.md$/i, '')
+    if (writableTarget(target) && sources.every((from) => resolveLink(target, from, files) === path)) return target
   }
-  return strip(path)
+  return null
 }
 
 // A search-link for the words, as Copy Link to Selection writes it, or null
 // when the words cannot be carried in a wikilink (empty, or holding "|" or
-// "]]"). A heading that a wikilink cannot carry is left out.
+// "]]"), or the target cannot be written (empty, or holding "#", "|", "^",
+// "[[" or "]]"). A heading that a wikilink cannot carry is left out.
 export function formatSearchLink({ target, heading, words }) {
   const w = String(words ?? '').replace(/\s+/g, ' ').trim()
-  if (!w || w.includes('|') || w.includes(']]') || w.includes('[[')) return null
+  if (!writableTarget(String(target ?? '')) || !w || w.includes('|') || w.includes(']]') || w.includes('[[')) return null
   const h = String(heading ?? '').replace(/\s+/g, ' ').trim()
   const safeHeading = h && !/[|#]|\]\]|\[\[/.test(h) && !h.includes(MARK) ? h : ''
   return `[[${target}#${safeHeading}${MARK}${w}]]`
