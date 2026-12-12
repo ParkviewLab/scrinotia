@@ -24,6 +24,11 @@ import { installAgentPlugin, registerAgentIpc, openAgentSetup } from './agentSet
 import { configureSpelling } from './spelling.js'
 import appIcon from '../../build/icon.png?asset'
 
+// A run from source keeps its own folder, so that it never rewrites the
+// installed app's state or its copy of the Claude Code plugin (R6.10). It is
+// set before anything reads the folder; Scrinotia serves no fixed port, so the
+// two may run at once.
+if (!app.isPackaged) app.setPath('userData', join(app.getPath('appData'), `${app.getName()}-dev`))
 const state = createState(app.getPath('userData'), join(app.getPath('appData'), 'granite-vaulting'))
 const contexts = new Map() // webContents id -> { win, root, watcher, index, flushed }
 let quitting = false
