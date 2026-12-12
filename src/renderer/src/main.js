@@ -39,8 +39,8 @@ import { mountModel } from './modelViewer.js'
 import { setModelColour, mountPreviewModel, normaliseColour, colourCss, DEFAULT_MODEL_COLOUR } from './modelViewer.js'
 import 'katex/dist/katex.min.css'
 import DOMPurify from 'dompurify'
-import { splitLink } from '../../shared/markdown.js'
-import { resolveLink, resolveRelative, flattenFiles } from '../../shared/links.js'
+import { planFollow, owningNote } from './followPlan.js'
+import { resolveLink, flattenFiles } from '../../shared/links.js'
 import nameCardUrl from '../../../brand/scrinotia-icon-kit/brand/scrinotia-name-card.png'
 
 const api = window.scrinotia
@@ -1059,7 +1059,7 @@ async function fillMermaid(host) {
   const counts = new Map()
   const keyOf = new Map()
   for (const el of host.querySelectorAll('pre.mermaid-src, .mermaid-diagram')) {
-    const owner = el.closest('.note-embed')?.dataset.path ?? current
+    const owner = owningNote(el, current)
     const n = counts.get(owner) ?? 0
     counts.set(owner, n + 1)
     keyOf.set(el, `${owner}#${n}`)
@@ -1612,9 +1612,12 @@ function previewLink(e, newTab) {
   const el = e.target.closest('[data-wikilink], [data-href]')
   if (!el) return
   e.preventDefault()
+  // A link inside an embedded note's box belongs to that note (R3.7), so a
+  // link to its own heading lands there, not in the open note.
+  const from = owningNote(el, current)
   const wikilink = el.getAttribute('data-wikilink')
-  if (wikilink !== null) follow({ kind: 'wikilink', ref: wikilink, newTab })
-  else follow({ kind: 'href', ref: el.getAttribute('data-href'), newTab })
+  if (wikilink !== null) follow({ kind: 'wikilink', ref: wikilink, newTab, from })
+  else follow({ kind: 'href', ref: el.getAttribute('data-href'), newTab, from })
 }
 $('preview').addEventListener('click', (e) => previewLink(e, e.metaKey || e.ctrlKey))
 $('preview').addEventListener('auxclick', (e) => {
@@ -2042,7 +2045,10 @@ async function renderLinks() {
       'outgoing',
       out.map((o) =>
         o.resolved
-          ? hitItem(o.text, o.resolved, (newTab) => openPath(o.resolved, { newTab }))
+          ? hitItem(o.text, o.resolved, async (newTab) => {
+              await openPath(o.resolved, { newTab })
+              landIn(o.resolved, o.subpath)
+            })
           : hitItem(o.text, 'not found', (newTab) => follow({ kind: 'wikilink', ref: o.target, newTab }), 'unresolved'),
       ),
     )
@@ -2382,48 +2388,37 @@ function landIn(path, subpath) {
   if (!subpath || !path || current !== path || notes.get(current)?.kind !== 'note') return
   const at = landing(editor.text(), subpath)
   if (at.message) showError($('pane-error'), at.message)
-  if (!at.line) return
+  if (!at.line) {
+    // Nothing to land on: the note is shown from its top, not where it was left.
+    clearReveal()
+    if (editorShown()) editor.gotoLine(1)
+    if (noteMode !== 'source') $('preview').scrollTop = 0
+    return
+  }
   if (editorShown()) editor.gotoLine(at.line)
   revealLine(at.line, { terms: at.terms, endLine: at.endLine })
 }
 
-async function follow({ kind, ref, newTab = false }) {
+// Follows a link. `from` is the note the link is written in: the open note,
+// or the embedded note whose box holds it (R3.7); a link with no note of its
+// own names a place in that note, and a relative target is read from it.
+async function follow({ kind, ref, newTab = false, from = current }) {
+  const plan = planFollow({ kind, ref, from }, files())
+  if (plan.external) {
+    await run(() => api.openExternal(plan.external))
+    return
+  }
+  if (plan.path) {
+    if (!plan.own || plan.path !== current) await openPath(plan.path, { newTab })
+    landIn(plan.path, plan.subpath)
+    return
+  }
   if (kind === 'href') {
-    if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
-      await run(() => api.openExternal(ref))
-      return
-    }
-    let decoded = ref
-    try {
-      decoded = decodeURIComponent(ref)
-    } catch {
-      // keep the raw form
-    }
-    const hash = decoded.indexOf('#')
-    const target = hash < 0 ? decoded : decoded.slice(0, hash)
-    const subpath = hash < 0 ? null : decoded.slice(hash + 1)
-    if (!target && subpath) {
-      landIn(current, subpath)
-      return
-    }
-    const hit = target ? resolveRelative(target, current, files()) : null
-    if (hit) {
-      await openPath(hit, { newTab })
-      landIn(hit, subpath)
-    } else showError($('pane-error'), `No note at ${decoded}`)
+    showError($('pane-error'), `No note at ${plan.shown}`)
     return
   }
-  const { target, subpath } = splitLink(ref)
-  if (!target) {
-    if (subpath) landIn(current, subpath)
-    return
-  }
-  const hit = resolveLink(target, current, files())
-  if (hit) {
-    await openPath(hit, { newTab })
-    landIn(hit, subpath)
-    return
-  }
+  const { target } = plan
+  if (!target) return
   if (readOnly) {
     showError($('pane-error'), `“${target}” does not exist.`)
     return

@@ -34,6 +34,11 @@ describe('search-links in the preview (R4.1)', () => {
     expect(a.getAttribute('data-wikilink')).toBe('#Far Heading:~:text=w')
   })
 
+  it('labels a same-note search-link with no heading "this note", or by its alias', () => {
+    expect(drawn('See [[#:~:text=w]].').querySelector('a.wikilink').textContent).toBe('this note')
+    expect(drawn('See [[#:~:text=w|here]].').querySelector('a.wikilink').textContent).toBe('here')
+  })
+
   it('reads a search-link in a table, its alias pipe written \\|', () => {
     const table = '| Finding | Why |\n| --- | --- |\n| [[Target#Far Heading:~:text=the far words\\|shown]] | reason |\n'
     const a = drawn(table).querySelector('td a.wikilink')

@@ -11,12 +11,22 @@ const page = () => {
 }
 
 describe('a selection that reaches into an embedded note (R4.1)', () => {
-  it('is false within the open note', () => {
+  it('is false within the open note, before or after an embed', () => {
+    const { text } = page()
+    const r = document.createRange()
+    r.setStart(text('a'), 0)
+    r.setEnd(text('a'), 7)
+    const after = document.createRange()
+    after.setStart(text('c'), 0)
+    after.setEnd(text('c'), 4)
+    expect([r, after].map(reachesIntoEmbed)).toEqual([false, false])
+  })
+  it('is true when it starts before an embed and ends after it', () => {
     const { text } = page()
     const r = document.createRange()
     r.setStart(text('a'), 0)
     r.setEnd(text('c'), 4)
-    expect(reachesIntoEmbed(r)).toBe(false)
+    expect(reachesIntoEmbed(r)).toBe(true)
   })
   it('is true when it starts, ends or lies inside the embed', () => {
     const { text } = page()
