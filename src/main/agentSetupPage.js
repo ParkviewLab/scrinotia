@@ -36,7 +36,7 @@ const PLUGIN_LINES = {
   missing: () => 'Not installed.',
   version: (s) => 'Installed at version ' + s.plugin.installedVersion + '; this Scrinotia carries version ' + s.plugin.version + '. Update to bring it level.',
   newer: (s) => 'Installed at version ' + s.plugin.installedVersion + ', which is newer than this app (version ' + s.plugin.version + '). Nothing to update here.',
-  ok: (s) => 'Installed, version ' + s.plugin.installedVersion + ', the version this Scrinotia carries.',
+  ok: (s) => 'Installed, version ' + s.plugin.installedVersion + ', the version this Scrinotia carries.' + (s.marketplace && s.marketplace.state === 'elsewhere' ? ' It comes from another folder; Update moves it to this copy.' : ''),
 }
 const OFF = ' It is turned off: turn it on in Claude Code (the /plugin command in a session); Install and Update do not turn it on.'
 

@@ -178,7 +178,9 @@ const ARGS = {
 export function commandPlan(action, folder, marketplace) {
   const step = action === 'update' ? ARGS.update : ARGS.install
   if (marketplace === 'same') return [ARGS.refresh, step]
-  if (marketplace === 'elsewhere') return [ARGS.remove, ARGS.add(folder), step]
+  // Removing a marketplace uninstalls its plugins (Claude Code, 2026-12-12), so
+  // after a remove the plugin is installed afresh, whatever the action.
+  if (marketplace === 'elsewhere') return [ARGS.remove, ARGS.add(folder), ARGS.install]
   return [ARGS.add(folder), step]
 }
 
@@ -198,7 +200,10 @@ export function commandTexts(folder, platform = process.platform) {
 // when it is missing and updated when it is of another, older version;
 // otherwise there is nothing to run (a plugin that is turned off is turned on
 // in Claude Code, not by reinstalling it; one newer than the app's is left).
-export const actionFor = (state) => (state === 'missing' ? 'install' : state === 'version' ? 'update' : null)
+// An installation at the right version that comes from another folder is moved
+// to this one, so that later updates come from the app's own copy.
+export const actionFor = (state, marketplace) =>
+  state === 'missing' ? 'install' : state === 'version' || (state === 'ok' && marketplace === 'elsewhere') ? 'update' : null
 
 // Runs `claude` with each argument list in turn, without a shell, stopping at
 // the first that fails. `output` is what they printed, each under its command.

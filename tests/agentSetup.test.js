@@ -133,7 +133,7 @@ describe.skipIf(process.platform === 'win32')('Agent Set-up', () => {
     await writeFile(log, '')
     await settle({ installed: '0.0.1', marketplace: '/old/place' })
     await performInstall()
-    expect(await ran()).toEqual(['plugin marketplace remove scrinotia', `plugin marketplace add ${folder}`, 'plugin update scrinotia@scrinotia'])
+    expect(await ran()).toEqual(['plugin marketplace remove scrinotia', `plugin marketplace add ${folder}`, 'plugin install scrinotia@scrinotia'])
   })
 
   it('runs nothing where there is nothing to do', async () => {

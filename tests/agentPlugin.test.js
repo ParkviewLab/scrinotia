@@ -245,7 +245,7 @@ describe('the commands', () => {
   it('update: refresh from the folder Scrinotia keeps, whichever way Claude Code has the marketplace', () => {
     expect(commandPlan('update', '/data/claude-plugin', 'same')).toEqual([refresh, update])
     expect(commandPlan('update', '/data/claude-plugin', 'absent')).toEqual([add, update])
-    expect(commandPlan('update', '/data/claude-plugin', 'elsewhere')).toEqual([remove, add, update])
+    expect(commandPlan('update', '/data/claude-plugin', 'elsewhere')).toEqual([remove, add, install])
   })
   it('are listed as text, with the move', () => {
     expect(commandTexts('/data/claude-plugin', 'linux')).toEqual({
@@ -269,7 +269,8 @@ describe('the commands', () => {
     expect(commandTexts('C:\\u\\plain\\p', 'win32').install.split('\n')[0]).toBe('claude plugin marketplace add C:\\u\\plain\\p')
   })
   it('are chosen by the plugin\'s state: install when missing, update when older, nothing else', () => {
-    expect(['missing', 'version', 'ok', 'newer'].map(actionFor)).toEqual(['install', 'update', null, null])
+    expect(['missing', 'version', 'ok', 'newer'].map((st) => actionFor(st, 'same'))).toEqual(['install', 'update', null, null])
+    expect(['missing', 'version', 'ok', 'newer'].map((st) => actionFor(st, 'elsewhere'))).toEqual(['install', 'update', 'update', null])
   })
 })
 
