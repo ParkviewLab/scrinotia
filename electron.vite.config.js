@@ -8,7 +8,14 @@ import { defineConfig } from 'electron-vite'
 // and electron-builder leaves them out; see electron-builder.yml.
 export default defineConfig({
   main: { build: { externalizeDeps: false } },
-  preload: { build: { externalizeDeps: false } },
+  // Two preloads: the main window's, and the Agent Set-up window's (R6.10),
+  // which exposes less.
+  preload: {
+    build: {
+      externalizeDeps: false,
+      rollupOptions: { input: { index: resolve('src/preload/index.js'), agentSetup: resolve('src/preload/agentSetup.js') } },
+    },
+  },
   renderer: {
     resolve: {
       alias: {

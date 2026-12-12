@@ -15,6 +15,7 @@ files:
   - '!scripts/**'
   - '!brand/**'
   - '!tests/**'
+  - '!plugin/**'
   - '!.github/**'
   - '!LICENSES/**'
   # Every dependency is bundled into out/ by electron-vite, so no module is
@@ -70,6 +71,12 @@ npmRebuild: false
 extraResources:
   - from: legal
     to: legal
+    filter: ['**/*']
+  # Scrinotia's Claude Code plugin and the local marketplace that holds it (R6.10),
+  # as real files; src/main/agentSetup.js copies them to the app's data folder at
+  # each start, the manifests given the app's version.
+  - from: plugin
+    to: plugin
     filter: ['**/*']
 publish:
   provider: github
