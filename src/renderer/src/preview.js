@@ -33,9 +33,13 @@ export const LINE = 'data-src-line'
 const blockKeys = new WeakMap()
 
 // ALLOWED_URI_REGEXP is applied to every attribute not marked URI-safe, so
-// `type` is marked: without it a task box loses type="checkbox" and shows
-// as a text field (R3.2).
-const SANITIZE = { ADD_ATTR: ['data-wikilink', 'data-href', 'data-base', 'data-view', 'data-path', 'data-sub', MARK], ADD_URI_SAFE_ATTR: ['type'], ALLOWED_URI_REGEXP: /^(?:https?|mailto|scrinotia-asset):|^#/i }
+// an attribute whose value is not a link must be marked, or it is dropped
+// (R3.2): `type`, without which a task box loses type="checkbox" and shows
+// as a text field; `align`, by which a table's columns are aligned; `start`,
+// an ordered list's first number; and the layout attributes of HTML written
+// in a note. None of them can carry a link or a script.
+const PLAIN_ATTR = ['type', 'align', 'valign', 'start', 'width', 'height', 'colspan', 'rowspan', 'dir', 'lang']
+const SANITIZE = { ADD_ATTR: ['data-wikilink', 'data-href', 'data-base', 'data-view', 'data-path', 'data-sub', MARK], ADD_URI_SAFE_ATTR: PLAIN_ATTR, ALLOWED_URI_REGEXP: /^(?:https?|mailto|scrinotia-asset):|^#/i }
 
 // A task box can be ticked (item 5) where its list item has a source line:
 // in the open note's own lists, not in an embedded note's.
