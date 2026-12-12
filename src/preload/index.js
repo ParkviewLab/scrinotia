@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('scrinotia', {
   onFind: (fn) => ipcRenderer.on('ui:find', () => fn()),
   onFindVault: (fn) => ipcRenderer.on('ui:find-vault', () => fn()),
   onBookmark: (fn) => ipcRenderer.on('ui:bookmark', () => fn()),
+  onCopyLink: (fn) => ipcRenderer.on('ui:copy-link', () => fn()),
+  copyText: (text) => ipcRenderer.invoke('clipboard:copy', text),
   onFindStep: (fn) => ipcRenderer.on('ui:find-step', (_e, by) => fn(by)),
   onPrint: (fn) => ipcRenderer.on('ui:print', () => fn()),
   print: () => ipcRenderer.invoke('note:print'),

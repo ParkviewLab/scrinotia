@@ -9,6 +9,7 @@ import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 import katex from 'katex'
 import { aliasBar, splitLink } from '../../shared/markdown.js'
+import { placeOfSubpath, placeLabel } from '../../shared/searchLinks.js'
 import { tokenLines, listItemLines, keptEnds } from './sourceLines.js'
 import { highlightCodeBlocks } from './editor/codeLanguages.js'
 
@@ -99,13 +100,17 @@ export function createPreview({ assetUrl, resolves, resolvePath = () => null, at
         level: 'inline',
         start: (src) => src.match(/!?\[\[/)?.index,
         tokenizer(src) {
-          const m = /^(!?)\[\[([^\]\n]+?)\]\]/.exec(src)
+          // A link ends at its first "]]", as in the editor's parser; a single
+          // "]" inside it is text (R4.1).
+          const m = /^(!?)\[\[((?:(?!\]\])[^\n])+?)\]\]/.exec(src)
           if (!m) return undefined
           return { type: 'wikilink', raw: m[0], embed: m[1] === '!', body: m[2] }
         },
         renderer(token) {
-          const { target, subpath, alias } = splitLink(token.body)
-          const label = escapeHtml(alias ?? (target || `#${subpath ?? ''}`) + (alias || !subpath || !target ? '' : ` › ${subpath}`))
+          const { target, subpath: written, alias } = splitLink(token.body)
+          // A search-link's words are never shown, nor sought by an embed (R4.1).
+          const subpath = placeOfSubpath(written)
+          const label = escapeHtml(alias ?? (target || placeLabel(subpath)) + (alias || !subpath || !target ? '' : ` › ${subpath}`))
           const bar = aliasBar(token.body)
           const ref = escapeHtml(bar ? token.body.slice(0, bar.from) : token.body)
           // An embedded base becomes a placeholder that the app fills with

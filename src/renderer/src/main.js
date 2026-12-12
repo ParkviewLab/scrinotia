@@ -27,7 +27,10 @@ import {
   headingPath,
   normaliseStore,
 } from '../../shared/bookmarks.js'
+import { reachesIntoEmbed } from './embedSelection.js'
+import { searchLinkFor } from '../../shared/searchLinks.js'
 import { fuzzyRank } from './fuzzy.js'
+import { landing } from './landing.js'
 import { diskConflict } from './conflicts.js'
 import { PATH_TYPE, FOLDER_TYPE, dragData, noteAccepts, treeDrop } from './dragTypes.js'
 import { resultsTree } from './resultsTree.js'
@@ -36,8 +39,8 @@ import { mountModel } from './modelViewer.js'
 import { setModelColour, mountPreviewModel, normaliseColour, colourCss, DEFAULT_MODEL_COLOUR } from './modelViewer.js'
 import 'katex/dist/katex.min.css'
 import DOMPurify from 'dompurify'
-import { splitLink } from '../../shared/markdown.js'
-import { resolveLink, resolveRelative, flattenFiles } from '../../shared/links.js'
+import { planFollow, owningNote } from './followPlan.js'
+import { resolveLink, flattenFiles } from '../../shared/links.js'
 import nameCardUrl from '../../../brand/scrinotia-icon-kit/brand/scrinotia-name-card.png'
 
 const api = window.scrinotia
@@ -906,7 +909,11 @@ api.onEditMenu(async ({ x, y, misspelled, suggestions = [] }) => {
     items.push({ id: 'learn', label: 'Add to dictionary' }, { type: 'separator' })
   }
   if (here.link) items.push({ id: 'follow', label: 'Follow link' }, { id: 'follow-tab', label: 'Open link in new tab' }, { type: 'separator' })
-  if (here.selection && notes.get(current)?.kind === 'note') items.push({ id: 'bookmark', label: 'Bookmark selection' }, { type: 'separator' })
+  if (here.selection && notes.get(current)?.kind === 'note') {
+    items.push({ id: 'bookmark', label: 'Bookmark selection' })
+    if (linkFromEditor()) items.push({ id: 'copy-link', label: 'Copy link to selection' })
+    items.push({ type: 'separator' })
+  }
   items.push(
     { id: 'cut', label: 'Cut', enabled: here.selection },
     { id: 'copy', label: 'Copy', enabled: here.selection },
@@ -925,6 +932,7 @@ api.onEditMenu(async ({ x, y, misspelled, suggestions = [] }) => {
   else if (choice === 'follow' || choice === 'follow-tab') follow({ kind: here.link.kind, ref: here.link.ref, newTab: choice === 'follow-tab' })
   else if (choice === 'select-all') editor.selectAll()
   else if (choice === 'bookmark') bookmarkFromEditor()
+  else if (choice === 'copy-link') copyLink(linkFromEditor())
   else if (['cut', 'copy', 'paste'].includes(choice)) api.editCommand(choice)
 })
 
@@ -1051,7 +1059,7 @@ async function fillMermaid(host) {
   const counts = new Map()
   const keyOf = new Map()
   for (const el of host.querySelectorAll('pre.mermaid-src, .mermaid-diagram')) {
-    const owner = el.closest('.note-embed')?.dataset.path ?? current
+    const owner = owningNote(el, current)
     const n = counts.get(owner) ?? 0
     counts.set(owner, n + 1)
     keyOf.set(el, `${owner}#${n}`)
@@ -1384,6 +1392,12 @@ api.onBookmark(() => {
   if (editorShown() && editor.hasFocus()) bookmarkFromEditor()
   else bookmarkFromPreview()
 })
+api.onCopyLink(() => {
+  if ($('workspace').hidden || !current || notes.get(current)?.kind !== 'note') return
+  const link = editorShown() && editor.hasFocus() ? linkFromEditor() : linkFromPreview(previewSelection())
+  if (link) copyLink(link)
+  else showError($('pane-error'), 'The selection cannot be copied as a link: select words that contain no | or ]] and lie in this note, not in an embedded note; where the words occur earlier or read differently from the text of the note, select more or other words.')
+})
 api.onFindVault(() => {
   if ($('workspace').hidden) return
   setSidePane('files')
@@ -1598,9 +1612,12 @@ function previewLink(e, newTab) {
   const el = e.target.closest('[data-wikilink], [data-href]')
   if (!el) return
   e.preventDefault()
+  // A link inside an embedded note's box belongs to that note (R3.7), so a
+  // link to its own heading lands there, not in the open note.
+  const from = owningNote(el, current)
   const wikilink = el.getAttribute('data-wikilink')
-  if (wikilink !== null) follow({ kind: 'wikilink', ref: wikilink, newTab })
-  else follow({ kind: 'href', ref: el.getAttribute('data-href'), newTab })
+  if (wikilink !== null) follow({ kind: 'wikilink', ref: wikilink, newTab, from })
+  else follow({ kind: 'href', ref: el.getAttribute('data-href'), newTab, from })
 }
 $('preview').addEventListener('click', (e) => previewLink(e, e.metaKey || e.ctrlKey))
 $('preview').addEventListener('auxclick', (e) => {
@@ -1614,11 +1631,14 @@ $('preview').addEventListener('contextmenu', async (e) => {
   const items = []
   if (el) items.push({ id: 'open', label: 'Open' }, { id: 'tab', label: 'Open in new tab' })
   if (el && selected) items.push({ type: 'separator' })
+  const link = selected ? linkFromPreview(selected) : null
   if (selected) items.push({ id: 'copy', label: 'Copy' }, { id: 'bookmark', label: 'Bookmark selection' })
+  if (link) items.push({ id: 'copy-link', label: 'Copy link to selection' })
   const choice = await api.menu(items)
   if (choice === 'open' || choice === 'tab') previewLink({ target: el, preventDefault() {} }, choice === 'tab')
   else if (choice === 'copy') api.editCommand('copy')
   else if (choice === 'bookmark') bookmarkFromPreview(selected)
+  else if (choice === 'copy-link') copyLink(link)
 })
 
 // Each system's own name for showing a file in its file manager.
@@ -2025,7 +2045,10 @@ async function renderLinks() {
       'outgoing',
       out.map((o) =>
         o.resolved
-          ? hitItem(o.text, o.resolved, (newTab) => openPath(o.resolved, { newTab }))
+          ? hitItem(o.text, o.resolved, async (newTab) => {
+              await openPath(o.resolved, { newTab })
+              landIn(o.resolved, o.subpath)
+            })
           : hitItem(o.text, 'not found', (newTab) => follow({ kind: 'wikilink', ref: o.target, newTab }), 'unresolved'),
       ),
     )
@@ -2357,31 +2380,45 @@ function openFindRequested(query, { headingLine, line }) {
   return finding.ranges.length > 0
 }
 
-async function follow({ kind, ref, newTab = false }) {
+// After a link has opened `path`, lands in it as the link's subpath says
+// (R4.1): at a heading, a block or words, marked as a search result's are
+// (R5.1) without opening find, or with a message for what was not found. A
+// file that is not a Markdown note ignores the subpath.
+function landIn(path, subpath) {
+  if (!subpath || !path || current !== path || notes.get(current)?.kind !== 'note') return
+  const at = landing(editor.text(), subpath)
+  if (at.message) showError($('pane-error'), at.message)
+  if (!at.line) {
+    // Nothing to land on: the note is shown from its top, not where it was left.
+    clearReveal()
+    if (editorShown()) editor.gotoLine(1)
+    if (noteMode !== 'source') $('preview').scrollTop = 0
+    return
+  }
+  if (editorShown()) editor.gotoLine(at.line)
+  revealLine(at.line, { terms: at.terms, endLine: at.endLine })
+}
+
+// Follows a link. `from` is the note the link is written in: the open note,
+// or the embedded note whose box holds it (R3.7); a link with no note of its
+// own names a place in that note, and a relative target is read from it.
+async function follow({ kind, ref, newTab = false, from = current }) {
+  const plan = planFollow({ kind, ref, from }, files())
+  if (plan.external) {
+    await run(() => api.openExternal(plan.external))
+    return
+  }
+  if (plan.path) {
+    if (!plan.own || plan.path !== current) await openPath(plan.path, { newTab })
+    landIn(plan.path, plan.subpath)
+    return
+  }
   if (kind === 'href') {
-    if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
-      await run(() => api.openExternal(ref))
-      return
-    }
-    let decoded = ref
-    try {
-      decoded = decodeURIComponent(ref)
-    } catch {
-      // keep the raw form
-    }
-    const target = decoded.split('#')[0]
-    const hit = target ? resolveRelative(target, current, files()) : null
-    if (hit) await openPath(hit, { newTab })
-    else showError($('pane-error'), `No note at ${decoded}`)
+    showError($('pane-error'), `No note at ${plan.shown}`)
     return
   }
-  const { target } = splitLink(ref)
+  const { target } = plan
   if (!target) return
-  const hit = resolveLink(target, current, files())
-  if (hit) {
-    await openPath(hit, { newTab })
-    return
-  }
   if (readOnly) {
     showError($('pane-error'), `“${target}” does not exist.`)
     return
@@ -2724,7 +2761,7 @@ function previewSelection() {
   const endStart = Math.max(startLine, Number(b.getAttribute(LINE)))
   const after = [...pv.querySelectorAll(`[${LINE}]`)].map((e) => Number(e.getAttribute(LINE))).filter((l) => l > endStart)
   const endLine = after.length ? Math.min(...after) - 1 : Number.MAX_SAFE_INTEGER
-  return { text, startLine, endLine }
+  return { text, startLine, endLine, embedded: reachesIntoEmbed(range) }
 }
 
 function bookmarkFromEditor() {
@@ -2737,6 +2774,32 @@ function bookmarkFromPreview(selected = previewSelection()) {
   if (!current || !selected || notes.get(current)?.kind !== 'note') return
   const range = locateRendered(editor.text(), selected.startLine, selected.endLine, selected.text)
   createBookmark(range, selected)
+}
+
+// Copy Link to Selection (R4.1): the search-link for the selection, or null
+// where it is not offered (words holding | or ]], a selection reaching into an
+// embedded note, or a link that would not land on the selection).
+function linkFromEditor() {
+  if (!current || notes.get(current)?.kind !== 'note') return null
+  const { from, to } = editor.selectionRange()
+  if (to <= from) return null
+  const text = editor.text()
+  return searchLinkFor({ text, from, to, words: renderedWords(text.slice(from, to)), path: current, files: files() })
+}
+
+function linkFromPreview(selected) {
+  if (!current || !selected || selected.embedded || notes.get(current)?.kind !== 'note') return null
+  const text = editor.text()
+  const range = locateRendered(text, selected.startLine, selected.endLine, selected.text)
+  // Words not found in the source cannot be confirmed to land on the selection.
+  if (!range) return null
+  return searchLinkFor({ text, from: range.from, to: range.to, words: selected.text, path: current, files: files() })
+}
+
+function copyLink(link) {
+  if (!link) return
+  showError($('pane-error'), '')
+  api.copyText(link).catch((err) => showError($('pane-error'), err))
 }
 
 // Bookmarks the open note's text[range.from, range.to], or, where the words
