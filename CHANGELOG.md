@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.32.0] - 2026-12-12
+
+### Highlights
+
+Scrinotia now ships a Claude Code plugin containing the `scrinotia-search-report` skill, copying it to its own folder at each start, and adds a Help entry, Agent Set-up…, which reports whether Claude Code is present and what state the plugin is in and runs Claude Code's own `claude plugin` commands to install or update it; Scrinotia writes nothing under Claude Code's configuration folder itself. If an existing installation points at an older plugin folder, Agent Set-up offers an update that moves it, and because removing a marketplace also uninstalls its plugins, such moves now finish with a fresh install rather than a failing update.
+
+### Features
+
+- Scrinotia carries its Claude Code plugin and offers Agent Set-up (R6.10) (#172)
+
+### Bug fixes
+
+- Agent Set-up installs afresh after moving the marketplace (R6.10) (#173)
+
 ## [v0.31.0] - 2026-12-12
 
 ### Highlights
