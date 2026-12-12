@@ -20,6 +20,7 @@ import { parseOpenRequest, findVaultFor, requestKind, inHiddenPath } from './ope
 import { readSettings, writeSettings } from './vaultSettings.js'
 import { normaliseStore, moveInStore } from '../shared/bookmarks.js'
 import { openAboutWindow, openLicensesWindow } from './about.js'
+import { installAgentPlugin, registerAgentIpc, openAgentSetup } from './agentSetup.js'
 import { configureSpelling } from './spelling.js'
 import appIcon from '../../build/icon.png?asset'
 
@@ -414,6 +415,7 @@ function buildMenu() {
   const isMac = process.platform === 'darwin'
   const about = { label: 'About Scrinotia', click: () => openAboutWindow() }
   const licenses = { label: 'Open Source Licenses…', click: () => openLicensesWindow() }
+  const agentSetup = { label: 'Agent Set-up…', click: () => openAgentSetup() }
   // Settings belong to the vault in the focused window (R6.8).
   const settings = { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: (_item, win) => win?.webContents.send('ui:settings') }
   const template = [
@@ -481,9 +483,10 @@ function buildMenu() {
       ],
     },
     { role: 'windowMenu' },
-    // Help carries About and the licences on every platform, so Windows and
-    // Linux, which have no application menu, reach them too.
-    { role: 'help', submenu: [about, licenses] },
+    // Help carries About, the licences and Agent Set-up (R6.10) on every
+    // platform, so Windows and Linux, which have no application menu, reach
+    // them too.
+    { role: 'help', submenu: [about, licenses, agentSetup] },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
@@ -633,6 +636,9 @@ app.whenReady().then(() => {
   // A packaged app carries its icon; running from source, the Dock shows it too.
   if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(appIcon)
   registerIpc()
+  registerAgentIpc()
+  // The plugin for Claude Code is copied to the app's data folder at each start (R6.10).
+  installAgentPlugin().catch(() => {})
   serveAssets()
   configureSpelling(session.defaultSession, {
     platform: process.platform,
