@@ -32,6 +32,16 @@ describe('parseLinks', () => {
   it('does not span lines or nest', () => {
     expect(parseLinks('[[broken\nlink]]')).toEqual([])
   })
+
+  it('takes \\| before an alias as the separator, as a table needs it (R4.1)', () => {
+    const text = '| Machine | Role |\n|---|---|\n| [[00 - Pacific\\|Pacific]] | ![[Plan#Goals\\|the goals]] |\n'
+    const links = parseLinks(text)
+    expect(links.map((l) => [l.target, l.subpath, l.alias, l.embed])).toEqual([
+      ['00 - Pacific', null, 'Pacific', false],
+      ['Plan', 'Goals', 'the goals', true],
+    ])
+    expect(links.map((l) => text.slice(l.targetFrom, l.targetTo))).toEqual(['00 - Pacific', 'Plan#Goals'])
+  })
 })
 
 describe('dialect', () => {
@@ -56,6 +66,8 @@ describe('helpers', () => {
   it('splits link bodies', () => {
     expect(splitLink('A#B|C')).toEqual({ target: 'A', subpath: 'B', alias: 'C' })
     expect(splitLink('#Local')).toEqual({ target: '', subpath: 'Local', alias: null })
+    expect(splitLink('A#B\\|C')).toEqual({ target: 'A', subpath: 'B', alias: 'C' })
+    expect(splitLink('A\\B')).toEqual({ target: 'A\\B', subpath: null, alias: null })
   })
   it('detects line separators', () => {
     expect(detectLineSeparator('a\r\nb')).toBe('\r\n')

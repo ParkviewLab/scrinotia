@@ -88,7 +88,7 @@ R3.9. File, Print… (Cmd/Ctrl+P) prints the open note as rendered, in any of th
 
 ### R4. Links and backlinks
 
-R4.1. Wikilinks in all of these forms are recognised, followed, and autocompleted when typed after `[[`: `[[Note]]`, `[[Note|alias]]`, `[[Note#Heading]]`, `[[Note#^block-id]]`, and `[[folder/Note]]`. Ordinary Markdown links to notes (`[text](Note.md)`, with percent-encoding) are followed as well.
+R4.1. Wikilinks in all of these forms are recognised, followed, and autocompleted when typed after `[[`: `[[Note]]`, `[[Note|alias]]`, `[[Note#Heading]]`, `[[Note#^block-id]]`, and `[[folder/Note]]`. Ordinary Markdown links to notes (`[text](Note.md)`, with percent-encoding) are followed as well. The `|` before an alias may be written `\|`, as it must be inside a table, where a bare `|` would end the cell: `[[Note\|alias]]` is the same link as `[[Note|alias]]`. (`\|`: fixed 2026-12-12; the backslash had been taken as part of the note's name.)
 
 R4.2. Resolution uses rules fixed in this project (proposed: case-insensitive name matching, the shortest unambiguous path, and the nearest match when names collide), chosen so that the wikilinks already present in the user's vaults resolve. An unresolved link is displayed distinctly, and activating it offers to create the note.
 

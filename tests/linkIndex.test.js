@@ -30,6 +30,16 @@ describe('backlinks and mentions', () => {
     expect(index.backlinks('Ideas.md').map((b) => b.source)).toEqual(['Projects/Plan.md', 'Welcome.md'])
   })
 
+  it('follows a link in a table, whose alias is written with \\| (R4.1)', async () => {
+    const { index } = memoryVault({
+      'Roster.md': '| Machine |\n|---|\n| [[00 - Pacific\\|Pacific]] |\n',
+      'Pacific/00 - Pacific.md': '# Pacific\n',
+    })
+    await index.rebuild()
+    expect(index.backlinks('Pacific/00 - Pacific.md').map((b) => [b.source, b.line])).toEqual([['Roster.md', 3]])
+    expect(index.outgoing('Roster.md').map((o) => [o.text, o.resolved])).toEqual([['Pacific', 'Pacific/00 - Pacific.md']])
+  })
+
   it('resolves [[Plan]] by folder, then shortest path', async () => {
     const { index } = memoryVault(VAULT)
     await index.rebuild()
@@ -148,6 +158,17 @@ describe('planRename', () => {
     expect(byPath['Ideas.md'].text).toBe(VAULT['Ideas.md'].replace('Back to [[Welcome]]', 'Back to [[Home]]'))
     expect(byPath['Projects/Plan.md'].text).toBe(VAULT['Projects/Plan.md'].replace('[[Welcome#Heading]]', '[[Home#Heading]]'))
     expect(byPath['Projects/Plan.md'].text).toContain('\r\n')
+  })
+
+  it('rewrites a link in a table and keeps its \\| (R4.1)', async () => {
+    const files = {
+      'Roster.md': '| Machine |\n|---|\n| [[00 - Pacific\\|Pacific]] |\n',
+      'Pacific/00 - Pacific.md': '# Pacific\n',
+    }
+    const { index } = memoryVault(files)
+    await index.rebuild()
+    const edits = index.planRename([['Pacific/00 - Pacific.md', 'Pacific/00 - Ocean.md']])
+    expect(edits.map((e) => [e.path, e.text])).toEqual([['Roster.md', files['Roster.md'].replace('00 - Pacific', '00 - Ocean')]])
   })
 
   it('uses a path when the bare name would resolve elsewhere', async () => {
