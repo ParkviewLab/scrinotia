@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Gary Frattarola <garyf@parkviewlab.ai>
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// @vitest-environment jsdom
 
 // The Agent Set-up page (R6.10), run in jsdom against a stand-in for the
 // preload's `window.agentSetup`: what it shows for each state of Claude Code
