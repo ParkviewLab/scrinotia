@@ -28,6 +28,7 @@ import {
   normaliseStore,
 } from '../../shared/bookmarks.js'
 import { fuzzyRank } from './fuzzy.js'
+import { landing } from './landing.js'
 import { diskConflict } from './conflicts.js'
 import { PATH_TYPE, FOLDER_TYPE, dragData, noteAccepts, treeDrop } from './dragTypes.js'
 import { resultsTree } from './resultsTree.js'
@@ -2357,6 +2358,19 @@ function openFindRequested(query, { headingLine, line }) {
   return finding.ranges.length > 0
 }
 
+// After a link has opened `path`, lands in it as the link's subpath says
+// (R4.1): at a heading, a block or words, marked as a search result's are
+// (R5.1) without opening find, or with a message for what was not found. A
+// file that is not a Markdown note ignores the subpath.
+function landIn(path, subpath) {
+  if (!subpath || !path || current !== path || notes.get(current)?.kind !== 'note') return
+  const at = landing(editor.text(), subpath)
+  if (at.message) showError($('pane-error'), at.message)
+  if (!at.line) return
+  if (editorShown()) editor.gotoLine(at.line)
+  revealLine(at.line, { terms: at.terms, endLine: at.endLine })
+}
+
 async function follow({ kind, ref, newTab = false }) {
   if (kind === 'href') {
     if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
@@ -2369,17 +2383,29 @@ async function follow({ kind, ref, newTab = false }) {
     } catch {
       // keep the raw form
     }
-    const target = decoded.split('#')[0]
+    const hash = decoded.indexOf('#')
+    const target = hash < 0 ? decoded : decoded.slice(0, hash)
+    const subpath = hash < 0 ? null : decoded.slice(hash + 1)
+    if (!target && subpath) {
+      landIn(current, subpath)
+      return
+    }
     const hit = target ? resolveRelative(target, current, files()) : null
-    if (hit) await openPath(hit, { newTab })
-    else showError($('pane-error'), `No note at ${decoded}`)
+    if (hit) {
+      await openPath(hit, { newTab })
+      landIn(hit, subpath)
+    } else showError($('pane-error'), `No note at ${decoded}`)
     return
   }
-  const { target } = splitLink(ref)
-  if (!target) return
+  const { target, subpath } = splitLink(ref)
+  if (!target) {
+    if (subpath) landIn(current, subpath)
+    return
+  }
   const hit = resolveLink(target, current, files())
   if (hit) {
     await openPath(hit, { newTab })
+    landIn(hit, subpath)
     return
   }
   if (readOnly) {
