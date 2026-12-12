@@ -304,6 +304,8 @@ function registerIpc() {
     clipboard.writeText(full)
     return full
   })
+  // Copy Link to Selection (R4.1): the link's text, into the clipboard.
+  on('clipboard:copy', (_e, text) => clipboard.writeText(String(text)))
   on('open:path', async (e, rel) => {
     // shell.openPath returns an error message, or '' on success.
     return shell.openPath(vault.resolveInside(rootOf(e), rel))
@@ -458,6 +460,7 @@ function buildMenu() {
         { label: 'Find in Vault…', accelerator: 'CmdOrCtrl+Shift+F', click: (_item, win) => win?.webContents.send('ui:find-vault') },
         { type: 'separator' },
         { label: 'Bookmark Selection', click: (_item, win) => win?.webContents.send('ui:bookmark') },
+        { label: 'Copy Link to Selection', click: (_item, win) => win?.webContents.send('ui:copy-link') },
       ],
     },
     {
