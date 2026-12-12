@@ -27,6 +27,8 @@ import {
   headingPath,
   normaliseStore,
 } from '../../shared/bookmarks.js'
+import { reachesIntoEmbed } from './embedSelection.js'
+import { searchLinkFor, offsetOfLine } from '../../shared/searchLinks.js'
 import { fuzzyRank } from './fuzzy.js'
 import { landing } from './landing.js'
 import { diskConflict } from './conflicts.js'
@@ -907,7 +909,11 @@ api.onEditMenu(async ({ x, y, misspelled, suggestions = [] }) => {
     items.push({ id: 'learn', label: 'Add to dictionary' }, { type: 'separator' })
   }
   if (here.link) items.push({ id: 'follow', label: 'Follow link' }, { id: 'follow-tab', label: 'Open link in new tab' }, { type: 'separator' })
-  if (here.selection && notes.get(current)?.kind === 'note') items.push({ id: 'bookmark', label: 'Bookmark selection' }, { type: 'separator' })
+  if (here.selection && notes.get(current)?.kind === 'note') {
+    items.push({ id: 'bookmark', label: 'Bookmark selection' })
+    if (linkFromEditor()) items.push({ id: 'copy-link', label: 'Copy link to selection' })
+    items.push({ type: 'separator' })
+  }
   items.push(
     { id: 'cut', label: 'Cut', enabled: here.selection },
     { id: 'copy', label: 'Copy', enabled: here.selection },
@@ -926,6 +932,7 @@ api.onEditMenu(async ({ x, y, misspelled, suggestions = [] }) => {
   else if (choice === 'follow' || choice === 'follow-tab') follow({ kind: here.link.kind, ref: here.link.ref, newTab: choice === 'follow-tab' })
   else if (choice === 'select-all') editor.selectAll()
   else if (choice === 'bookmark') bookmarkFromEditor()
+  else if (choice === 'copy-link') copyLink(linkFromEditor())
   else if (['cut', 'copy', 'paste'].includes(choice)) api.editCommand(choice)
 })
 
@@ -1385,6 +1392,12 @@ api.onBookmark(() => {
   if (editorShown() && editor.hasFocus()) bookmarkFromEditor()
   else bookmarkFromPreview()
 })
+api.onCopyLink(() => {
+  if ($('workspace').hidden || !current || notes.get(current)?.kind !== 'note') return
+  const link = editorShown() && editor.hasFocus() ? linkFromEditor() : linkFromPreview(previewSelection())
+  if (link) copyLink(link)
+  else showError($('pane-error'), 'The selection cannot be copied as a link: select words that contain no | or ]] and lie in this note, not in an embedded note.')
+})
 api.onFindVault(() => {
   if ($('workspace').hidden) return
   setSidePane('files')
@@ -1615,11 +1628,14 @@ $('preview').addEventListener('contextmenu', async (e) => {
   const items = []
   if (el) items.push({ id: 'open', label: 'Open' }, { id: 'tab', label: 'Open in new tab' })
   if (el && selected) items.push({ type: 'separator' })
+  const link = selected ? linkFromPreview(selected) : null
   if (selected) items.push({ id: 'copy', label: 'Copy' }, { id: 'bookmark', label: 'Bookmark selection' })
+  if (link) items.push({ id: 'copy-link', label: 'Copy link to selection' })
   const choice = await api.menu(items)
   if (choice === 'open' || choice === 'tab') previewLink({ target: el, preventDefault() {} }, choice === 'tab')
   else if (choice === 'copy') api.editCommand('copy')
   else if (choice === 'bookmark') bookmarkFromPreview(selected)
+  else if (choice === 'copy-link') copyLink(link)
 })
 
 // Each system's own name for showing a file in its file manager.
@@ -2750,7 +2766,7 @@ function previewSelection() {
   const endStart = Math.max(startLine, Number(b.getAttribute(LINE)))
   const after = [...pv.querySelectorAll(`[${LINE}]`)].map((e) => Number(e.getAttribute(LINE))).filter((l) => l > endStart)
   const endLine = after.length ? Math.min(...after) - 1 : Number.MAX_SAFE_INTEGER
-  return { text, startLine, endLine }
+  return { text, startLine, endLine, embedded: reachesIntoEmbed(range) }
 }
 
 function bookmarkFromEditor() {
@@ -2763,6 +2779,31 @@ function bookmarkFromPreview(selected = previewSelection()) {
   if (!current || !selected || notes.get(current)?.kind !== 'note') return
   const range = locateRendered(editor.text(), selected.startLine, selected.endLine, selected.text)
   createBookmark(range, selected)
+}
+
+// Copy Link to Selection (R4.1): the search-link for the selection, or null
+// where it is not offered (words holding | or ]], or a selection reaching into
+// an embedded note).
+function linkFromEditor() {
+  if (!current || notes.get(current)?.kind !== 'note') return null
+  const { from, to } = editor.selectionRange()
+  if (to <= from) return null
+  const text = editor.text()
+  return searchLinkFor({ text, from, words: renderedWords(text.slice(from, to)), path: current, files: files() })
+}
+
+function linkFromPreview(selected) {
+  if (!current || !selected || selected.embedded || notes.get(current)?.kind !== 'note') return null
+  const text = editor.text()
+  const range = locateRendered(text, selected.startLine, selected.endLine, selected.text)
+  const from = range ? range.from : offsetOfLine(text, selected.startLine)
+  return searchLinkFor({ text, from, words: selected.text, path: current, files: files() })
+}
+
+function copyLink(link) {
+  if (!link) return
+  showError($('pane-error'), '')
+  api.copyText(link).catch((err) => showError($('pane-error'), err))
 }
 
 // Bookmarks the open note's text[range.from, range.to], or, where the words

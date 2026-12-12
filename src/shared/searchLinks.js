@@ -8,7 +8,7 @@
 // writes the form for Copy Link to Selection. It is pure: no DOM, no I/O.
 
 import { listHeadings, stripFrontmatter } from './sections.js'
-import { locateRendered } from './bookmarks.js'
+import { locateRendered, headingPath } from './bookmarks.js'
 
 const MARK = ':~:text='
 
@@ -152,4 +152,25 @@ export function formatSearchLink({ target, heading, words }) {
   const h = String(heading ?? '').replace(/\s+/g, ' ').trim()
   const safeHeading = h && !/[|#]|\]\]|\[\[/.test(h) && !h.includes(MARK) ? h : ''
   return `[[${target}#${safeHeading}${MARK}${w}]]`
+}
+
+// The source offset at which a 1-based line begins (clamped to the text).
+export function offsetOfLine(text, line) {
+  let pos = 0
+  for (let n = 1; n < line; n++) {
+    const next = text.indexOf('\n', pos)
+    if (next < 0) return text.length
+    pos = next + 1
+  }
+  return pos
+}
+
+// The search-link Copy Link to Selection writes for a selection (R4.1), or
+// null where it is not offered. `from` is the selection's offset in the
+// note's text, `words` the selection as it reads in the preview, `path` the
+// note's path and `files` every file of the vault. The heading is the
+// nearest one above the selection.
+export function searchLinkFor({ text, from, words, path, files }) {
+  const heading = headingPath(text, from).at(-1) ?? ''
+  return formatSearchLink({ target: linkTargetFor(path, files), heading, words })
 }

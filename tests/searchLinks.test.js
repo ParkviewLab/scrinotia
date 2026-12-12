@@ -8,6 +8,8 @@ import {
   locateSubpath,
   linkTargetFor,
   formatSearchLink,
+  searchLinkFor,
+  offsetOfLine,
 } from '../src/shared/searchLinks.js'
 import { splitLink, parseLinks } from '../src/shared/markdown.js'
 
@@ -170,5 +172,33 @@ describe('formatSearchLink', () => {
     const link = formatSearchLink({ target: 'Target', heading: 'Far Heading', words: 'the far block' })
     const { subpath } = splitLink(link.slice(2, -2))
     expect(locateSubpath(NOTE, subpath).by).toBe('words')
+  })
+})
+
+describe('searchLinkFor (Copy Link to Selection, R4.1)', () => {
+  const text = '# Top\n\nIntro words.\n\n## Part A\n\nSome **bold** words here.\n\n### Deep\n\nDeeper words.\n'
+  const files = ['Top.md', 'notes/Other.md', 'archive/Other.md']
+  const at = (s) => text.indexOf(s)
+  it('names the note, the nearest heading above and the words', () => {
+    expect(searchLinkFor({ text, from: at('Some'), words: 'Some bold words', path: 'Top.md', files })).toBe('[[Top#Part A:~:text=Some bold words]]')
+    expect(searchLinkFor({ text, from: at('Deeper'), words: 'Deeper words', path: 'Top.md', files })).toBe('[[Top#Deep:~:text=Deeper words]]')
+  })
+  it('leaves the heading out above the first heading', () => {
+    expect(searchLinkFor({ text: 'plain words\n\n# H\n', from: 0, words: 'plain words', path: 'a.md', files: ['a.md'] })).toBe('[[a#:~:text=plain words]]')
+  })
+  it('qualifies a note whose name another file shares', () => {
+    expect(searchLinkFor({ text, from: at('Intro'), words: 'Intro words.', path: 'notes/Other.md', files })).toBe('[[notes/Other#Top:~:text=Intro words.]]')
+  })
+  it('is null where the words hold | or ]] or are empty', () => {
+    for (const words of ['a | b', 'a ]] b', '  ']) expect(searchLinkFor({ text, from: 0, words, path: 'Top.md', files })).toBeNull()
+  })
+})
+
+describe('offsetOfLine', () => {
+  it('gives the offset at which a 1-based line begins, clamped to the text', () => {
+    expect(offsetOfLine('ab\ncd\nef', 1)).toBe(0)
+    expect(offsetOfLine('ab\ncd\nef', 2)).toBe(3)
+    expect(offsetOfLine('ab\ncd\nef', 3)).toBe(6)
+    expect(offsetOfLine('ab\ncd\nef', 9)).toBe(8)
   })
 })
