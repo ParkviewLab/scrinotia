@@ -63,3 +63,17 @@ describe('attributes the preview keeps (R3.2)', () => {
     expect(el.innerHTML).not.toContain('formaction')
   })
 })
+
+describe('a wikilink in a table (R4.1)', () => {
+  it('follows the note named before \\|, in a table and outside one', () => {
+    const text = ['| Machine |', '|---|', '| [[00 - Pacific\\|Pacific]] |', '', 'See [[Plan#Goals\\|the goals]] and [[Plan|plain]].'].join('\n')
+    for (const opts of [undefined, { lines: true }]) {
+      const links = [...drawn(text, opts).querySelectorAll('a.wikilink')]
+      expect(links.map((a) => [a.getAttribute('data-wikilink'), a.textContent])).toEqual([
+        ['00 - Pacific', 'Pacific'],
+        ['Plan#Goals', 'the goals'],
+        ['Plan', 'plain'],
+      ])
+    }
+  })
+})
