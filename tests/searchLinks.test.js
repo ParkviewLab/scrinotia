@@ -226,10 +226,12 @@ describe('searchLinkFor (Copy Link to Selection, R4.1)', () => {
   it('is null where the note cannot be named in a wikilink', () => {
     expect(searchLinkFor({ text, from: 0, words: 'w', path: 'C# notes.md', files: ['C# notes.md'] })).toBeNull()
     expect(formatSearchLink({ target: 'a^b', heading: '', words: 'w' })).toBeNull()
+    expect(formatSearchLink({ target: 'a]b', heading: '', words: 'w' })).toBeNull()
+    expect(formatSearchLink({ target: 'T', heading: 'Arrays [0]', words: 'w' })).toBe('[[T#:~:text=w]]')
     expect(formatSearchLink({ target: '', heading: '', words: 'w' })).toBeNull()
   })
   it('is null where the words hold | or ]] or are empty', () => {
-    for (const words of ['a | b', 'a ]] b', '  ']) expect(searchLinkFor({ text, from: 0, words, path: 'Top.md', files })).toBeNull()
+    for (const words of ['a | b', 'a ]] b', 'index arr[0] here', 'see [x]', '  ']) expect(searchLinkFor({ text, from: 0, words, path: 'Top.md', files })).toBeNull()
   })
 })
 

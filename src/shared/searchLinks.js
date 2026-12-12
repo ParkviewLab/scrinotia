@@ -137,7 +137,7 @@ export function locateSubpath(text, subpath) {
 }
 
 // Whether text can be written as a wikilink's target followed by "#".
-const writableTarget = (t) => t !== '' && !/[#|^]|\[\[|\]\]/.test(t)
+const writableTarget = (t) => t !== '' && !/[#|^\]]|\[\[/.test(t)
 
 // The text that names a note in a link, or null where none can be written
 // (R4.1, Copy Link to Selection): its name without ".md", or else the
@@ -161,9 +161,9 @@ export function linkTargetFor(path, files) {
 // "[[" or "]]"). A heading that a wikilink cannot carry is left out.
 export function formatSearchLink({ target, heading, words }) {
   const w = String(words ?? '').replace(/\s+/g, ' ').trim()
-  if (!writableTarget(String(target ?? '')) || !w || w.includes('|') || w.includes(']]') || w.includes('[[')) return null
+  if (!writableTarget(String(target ?? '')) || !w || w.includes('|') || w.includes(']') || w.includes('[[')) return null
   const h = String(heading ?? '').replace(/\s+/g, ' ').trim()
-  const safeHeading = h && !/[|#]|\]\]|\[\[/.test(h) && !h.includes(MARK) ? h : ''
+  const safeHeading = h && !/[|#\]]|\[\[/.test(h) && !h.includes(MARK) ? h : ''
   return `[[${target}#${safeHeading}${MARK}${w}]]`
 }
 

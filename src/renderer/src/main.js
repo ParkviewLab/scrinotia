@@ -1396,7 +1396,7 @@ api.onCopyLink(() => {
   if ($('workspace').hidden || !current || notes.get(current)?.kind !== 'note') return
   const link = editorShown() && editor.hasFocus() ? linkFromEditor() : linkFromPreview(previewSelection())
   if (link) copyLink(link)
-  else showError($('pane-error'), 'The selection cannot be copied as a link: select words that contain no | or ]] and lie in this note, not in an embedded note; where the words occur earlier or read differently from the text of the note, select more or other words.')
+  else showError($('pane-error'), 'The selection cannot be copied as a link: select words that contain no | or ] and lie in this note, not in an embedded note; where the words occur earlier or read differently from the text of the note, select more or other words.')
 })
 api.onFindVault(() => {
   if ($('workspace').hidden) return
