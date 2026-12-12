@@ -246,12 +246,14 @@ describe('the commands', () => {
     expect(commandPlan('update', '/data/claude-plugin', 'same')).toEqual([refresh, update])
     expect(commandPlan('update', '/data/claude-plugin', 'absent')).toEqual([add, update])
     expect(commandPlan('update', '/data/claude-plugin', 'elsewhere')).toEqual([remove, add, install])
+    expect(commandPlan('update', '/data/claude-plugin', 'elsewhere', true)).toEqual([remove, add, install, ['plugin', 'disable', 'scrinotia@scrinotia']])
+    expect(commandPlan('update', '/data/claude-plugin', 'same', true)).toEqual([refresh, update])
   })
   it('are listed as text, with the move', () => {
     expect(commandTexts('/data/claude-plugin', 'linux')).toEqual({
       install: 'claude plugin marketplace add /data/claude-plugin\nclaude plugin install scrinotia@scrinotia',
       update: 'claude plugin marketplace update scrinotia\nclaude plugin update scrinotia@scrinotia',
-      move: 'claude plugin marketplace remove scrinotia\nclaude plugin marketplace add /data/claude-plugin',
+      move: 'claude plugin marketplace remove scrinotia\nclaude plugin marketplace add /data/claude-plugin\nclaude plugin install scrinotia@scrinotia',
     })
   })
   it('quote a folder whose name has a space, as macOS\'s Application Support does', () => {

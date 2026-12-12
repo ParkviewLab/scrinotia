@@ -63,7 +63,7 @@ export async function performInstall() {
       return { ok: false, output: `The plugin could not be copied to ${before.folder}: ${err.message}\n`, state: before }
     }
   }
-  const result = await runCommands(before.claude.path, commandPlan(before.action, before.folder, before.marketplace.state))
+  const result = await runCommands(before.claude.path, commandPlan(before.action, before.folder, before.marketplace.state, before.plugin.disabled))
   return { ...result, state: await currentState() }
 }
 

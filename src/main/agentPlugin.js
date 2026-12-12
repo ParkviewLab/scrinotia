@@ -167,6 +167,7 @@ const ARGS = {
   refresh: ['plugin', 'marketplace', 'update', MARKET],
   install: ['plugin', 'install', PLUGIN_ID],
   update: ['plugin', 'update', PLUGIN_ID],
+  disable: ['plugin', 'disable', PLUGIN_ID],
 }
 
 // The commands for an `action` ('install' or 'update') given where Claude Code
@@ -175,12 +176,13 @@ const ARGS = {
 // is refreshed where it already points at the folder, and one that points
 // elsewhere is removed and added again, so that the plugin always comes from
 // the folder Scrinotia keeps.
-export function commandPlan(action, folder, marketplace) {
+export function commandPlan(action, folder, marketplace, disabled = false) {
   const step = action === 'update' ? ARGS.update : ARGS.install
   if (marketplace === 'same') return [ARGS.refresh, step]
   // Removing a marketplace uninstalls its plugins (Claude Code, 2026-12-12), so
-  // after a remove the plugin is installed afresh, whatever the action.
-  if (marketplace === 'elsewhere') return [ARGS.remove, ARGS.add(folder), ARGS.install]
+  // after a remove the plugin is installed afresh, whatever the action; and the
+  // install turns it on, so a plugin the person had turned off is turned off again.
+  if (marketplace === 'elsewhere') return [ARGS.remove, ARGS.add(folder), ARGS.install, ...(disabled ? [ARGS.disable] : [])]
   return [ARGS.add(folder), step]
 }
 
@@ -192,7 +194,7 @@ export function commandTexts(folder, platform = process.platform) {
   return {
     install: text(commandPlan('install', folder, 'absent')),
     update: text(commandPlan('update', folder, 'same')),
-    move: text([ARGS.remove, ARGS.add(folder)]),
+    move: text(commandPlan('install', folder, 'elsewhere')),
   }
 }
 
