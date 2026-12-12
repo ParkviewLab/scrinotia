@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.30.1] - 2026-12-12
+
+### Highlights
+
+The preview no longer strips non-link attributes during sanitisation, so table column alignment from the delimiter row (`:--`, `:-:`, `--:`) is applied again, ordered lists start at the number written rather than 1, and `width`, `height`, `colspan`, `rowspan`, `valign`, `dir` and `lang` survive in HTML written inside a note. Scripts, event handlers and links using other schemes are still removed. The rest of the release is a README version update.
+
+### Bug fixes
+
+- The preview keeps table alignment, list start and layout attributes (R3.2) (#165)
+
+### Docs
+
+- README version line for v0.30.1 (#166)
+
 ## [v0.30.0] - 2026-12-04
 
 ### Highlights
