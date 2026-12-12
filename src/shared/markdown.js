@@ -105,14 +105,13 @@ export const VaultMarkdown = {
         const children = []
         if (embed) children.push(cx.elt('WikilinkMark', start, start + 1))
         children.push(cx.elt('WikilinkMark', pos, inner))
-        const body = cx.slice(inner, close)
-        const bar = body.indexOf('|')
-        if (bar < 0) {
+        const bar = aliasBar(cx.slice(inner, close))
+        if (!bar) {
           children.push(cx.elt('WikilinkTarget', inner, close))
         } else {
-          children.push(cx.elt('WikilinkTarget', inner, inner + bar))
-          children.push(cx.elt('WikilinkMark', inner + bar, inner + bar + 1))
-          children.push(cx.elt('WikilinkAlias', inner + bar + 1, close))
+          children.push(cx.elt('WikilinkTarget', inner, inner + bar.from))
+          children.push(cx.elt('WikilinkMark', inner + bar.from, inner + bar.to))
+          children.push(cx.elt('WikilinkAlias', inner + bar.to, close))
         }
         children.push(cx.elt('WikilinkMark', close, close + 2))
         return cx.addElement(cx.elt(embed ? 'Embed' : 'Wikilink', start, close + 2, children))
@@ -152,11 +151,20 @@ export const VaultMarkdown = {
 
 export const vaultParser = baseParser.configure([GFM, VaultMarkdown])
 
+// Where a wikilink body's alias separator stands: the first "|", with the
+// backslash before it when it is written "\|", as it must be inside a table
+// (R4.1). Null when the body has no alias.
+export function aliasBar(body) {
+  const bar = body.indexOf('|')
+  if (bar < 0) return null
+  return { from: bar > 0 && body[bar - 1] === '\\' ? bar - 1 : bar, to: bar + 1 }
+}
+
 // Split a wikilink body "target#sub|alias" into its parts.
 export function splitLink(body) {
-  const bar = body.indexOf('|')
-  const ref = bar < 0 ? body : body.slice(0, bar)
-  const alias = bar < 0 ? null : body.slice(bar + 1)
+  const bar = aliasBar(body)
+  const ref = bar ? body.slice(0, bar.from) : body
+  const alias = bar ? body.slice(bar.to) : null
   const hash = ref.indexOf('#')
   const target = (hash < 0 ? ref : ref.slice(0, hash)).trim()
   const subpath = hash < 0 ? null : ref.slice(hash + 1).trim()

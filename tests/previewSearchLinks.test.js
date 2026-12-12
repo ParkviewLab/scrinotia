@@ -34,6 +34,13 @@ describe('search-links in the preview (R4.1)', () => {
     expect(a.getAttribute('data-wikilink')).toBe('#Far Heading:~:text=w')
   })
 
+  it('reads a search-link in a table, its alias pipe written \\|', () => {
+    const table = '| Finding | Why |\n| --- | --- |\n| [[Target#Far Heading:~:text=the far words\\|shown]] | reason |\n'
+    const a = drawn(table).querySelector('td a.wikilink')
+    expect(a.textContent).toBe('shown')
+    expect(a.getAttribute('data-wikilink')).toBe('Target#Far Heading:~:text=the far words')
+  })
+
   it('shows the alias of a search-link and still carries the whole subpath', () => {
     const a = drawn('See [[Target#Far Heading:~:text=issue #12 is fixed|shown]].').querySelector('a.wikilink')
     expect(a.textContent).toBe('shown')
