@@ -183,7 +183,14 @@ export function offsetOfLine(text, line) {
 // note's text, `words` the selection as it reads in the preview, `path` the
 // note's path and `files` every file of the vault. The heading is the
 // nearest one above the selection.
-export function searchLinkFor({ text, from, words, path, files }) {
+// The link is offered only where following it would land on the selection
+// itself, text[from, to): words that read differently from the source (a
+// link, an escape, table cells, frontmatter), or that occur earlier under a
+// heading of the same name, give null, so that the selection must be changed.
+export function searchLinkFor({ text, from, to = from, words, path, files }) {
   const heading = headingPath(text, from).at(-1) ?? ''
-  return formatSearchLink({ target: linkTargetFor(path, files), heading, words })
+  const link = formatSearchLink({ target: linkTargetFor(path, files), heading, words })
+  if (!link) return null
+  const at = locateSubpath(text, link.slice(link.indexOf('#') + 1, -2))
+  return at.by === 'words' && at.from >= from && at.from < to ? link : null
 }

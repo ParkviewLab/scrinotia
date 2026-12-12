@@ -214,14 +214,14 @@ describe('searchLinkFor (Copy Link to Selection, R4.1)', () => {
   const files = ['Top.md', 'notes/Other.md', 'archive/Other.md']
   const at = (s) => text.indexOf(s)
   it('names the note, the nearest heading above and the words', () => {
-    expect(searchLinkFor({ text, from: at('Some'), words: 'Some bold words', path: 'Top.md', files })).toBe('[[Top#Part A:~:text=Some bold words]]')
-    expect(searchLinkFor({ text, from: at('Deeper'), words: 'Deeper words', path: 'Top.md', files })).toBe('[[Top#Deep:~:text=Deeper words]]')
+    expect(searchLinkFor({ text, from: at('Some'), to: at('Some') + 25, words: 'Some bold words', path: 'Top.md', files })).toBe('[[Top#Part A:~:text=Some bold words]]')
+    expect(searchLinkFor({ text, from: at('Deeper'), to: at('Deeper') + 12, words: 'Deeper words', path: 'Top.md', files })).toBe('[[Top#Deep:~:text=Deeper words]]')
   })
   it('leaves the heading out above the first heading', () => {
-    expect(searchLinkFor({ text: 'plain words\n\n# H\n', from: 0, words: 'plain words', path: 'a.md', files: ['a.md'] })).toBe('[[a#:~:text=plain words]]')
+    expect(searchLinkFor({ text: 'plain words\n\n# H\n', from: 0, to: 11, words: 'plain words', path: 'a.md', files: ['a.md'] })).toBe('[[a#:~:text=plain words]]')
   })
   it('qualifies a note whose name another file shares', () => {
-    expect(searchLinkFor({ text, from: at('Intro'), words: 'Intro words.', path: 'notes/Other.md', files })).toBe('[[notes/Other#Top:~:text=Intro words.]]')
+    expect(searchLinkFor({ text, from: at('Intro'), to: at('Intro') + 12, words: 'Intro words.', path: 'notes/Other.md', files })).toBe('[[notes/Other#Top:~:text=Intro words.]]')
   })
   it('is null where the note cannot be named in a wikilink', () => {
     expect(searchLinkFor({ text, from: 0, words: 'w', path: 'C# notes.md', files: ['C# notes.md'] })).toBeNull()
@@ -230,6 +230,36 @@ describe('searchLinkFor (Copy Link to Selection, R4.1)', () => {
   })
   it('is null where the words hold | or ]] or are empty', () => {
     for (const words of ['a | b', 'a ]] b', '  ']) expect(searchLinkFor({ text, from: 0, words, path: 'Top.md', files })).toBeNull()
+  })
+})
+
+describe('searchLinkFor offers only a link that lands on the selection (R4.1)', () => {
+  const files = ['J.md']
+  const offer = (text, sel, words, nth = 0) => {
+    let from = -1
+    for (let i = 0; i <= nth; i++) from = text.indexOf(sel, from + 1)
+    return searchLinkFor({ text, from, to: from + sel.length, words, path: 'J.md', files })
+  }
+  it('refuses words that occur earlier under a heading of the same name', () => {
+    const text = '# 2025\n\n## Notes\n\nbeta\n\n# 2026\n\n## Notes\n\nbeta\n'
+    expect(offer(text, 'beta', 'beta', 0)).toBe('[[J#Notes:~:text=beta]]')
+    expect(offer(text, 'beta', 'beta', 1)).toBeNull()
+  })
+  it('refuses words that occur earlier in the same section', () => {
+    const text = '# H\n\nthe same words, and later the same words\n'
+    expect(offer(text, 'the same words', 'the same words', 1)).toBeNull()
+  })
+  it('refuses a selection holding a link, whose words read differently from the source', () => {
+    const text = '# H\n\nSee [[Other#Part]] for more.\n'
+    expect(offer(text, 'See [[Other#Part]] for more', 'See Other › Part for more')).toBeNull()
+  })
+  it('refuses words in the frontmatter, which a link never searches', () => {
+    const text = '---\ntitle: unique title words\n---\n# H\n\nbody\n'
+    expect(offer(text, 'unique title words', 'unique title words')).toBeNull()
+  })
+  it('accepts a selection that starts on markup before its words', () => {
+    const text = '# H\n\nSome **bold** words here.\n'
+    expect(offer(text, '**bold** words', 'bold words')).toBe('[[J#H:~:text=bold words]]')
   })
 })
 

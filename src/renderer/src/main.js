@@ -28,7 +28,7 @@ import {
   normaliseStore,
 } from '../../shared/bookmarks.js'
 import { reachesIntoEmbed } from './embedSelection.js'
-import { searchLinkFor, offsetOfLine } from '../../shared/searchLinks.js'
+import { searchLinkFor } from '../../shared/searchLinks.js'
 import { fuzzyRank } from './fuzzy.js'
 import { landing } from './landing.js'
 import { diskConflict } from './conflicts.js'
@@ -1396,7 +1396,7 @@ api.onCopyLink(() => {
   if ($('workspace').hidden || !current || notes.get(current)?.kind !== 'note') return
   const link = editorShown() && editor.hasFocus() ? linkFromEditor() : linkFromPreview(previewSelection())
   if (link) copyLink(link)
-  else showError($('pane-error'), 'The selection cannot be copied as a link: select words that contain no | or ]] and lie in this note, not in an embedded note.')
+  else showError($('pane-error'), 'The selection cannot be copied as a link: select words that contain no | or ]] and lie in this note, not in an embedded note; where the words occur earlier or read differently from the text of the note, select more or other words.')
 })
 api.onFindVault(() => {
   if ($('workspace').hidden) return
@@ -2777,22 +2777,23 @@ function bookmarkFromPreview(selected = previewSelection()) {
 }
 
 // Copy Link to Selection (R4.1): the search-link for the selection, or null
-// where it is not offered (words holding | or ]], or a selection reaching into
-// an embedded note).
+// where it is not offered (words holding | or ]], a selection reaching into an
+// embedded note, or a link that would not land on the selection).
 function linkFromEditor() {
   if (!current || notes.get(current)?.kind !== 'note') return null
   const { from, to } = editor.selectionRange()
   if (to <= from) return null
   const text = editor.text()
-  return searchLinkFor({ text, from, words: renderedWords(text.slice(from, to)), path: current, files: files() })
+  return searchLinkFor({ text, from, to, words: renderedWords(text.slice(from, to)), path: current, files: files() })
 }
 
 function linkFromPreview(selected) {
   if (!current || !selected || selected.embedded || notes.get(current)?.kind !== 'note') return null
   const text = editor.text()
   const range = locateRendered(text, selected.startLine, selected.endLine, selected.text)
-  const from = range ? range.from : offsetOfLine(text, selected.startLine)
-  return searchLinkFor({ text, from, words: selected.text, path: current, files: files() })
+  // Words not found in the source cannot be confirmed to land on the selection.
+  if (!range) return null
+  return searchLinkFor({ text, from: range.from, to: range.to, words: selected.text, path: current, files: files() })
 }
 
 function copyLink(link) {
