@@ -116,7 +116,7 @@ export function agentSetupPage() {
 <div class="block"><pre id="install"></pre><button data-copy="install">Copy</button></div>
 <p>After an update of Scrinotia, update it:</p>
 <div class="block"><pre id="update"></pre><button data-copy="update">Copy</button></div>
-<p>If Claude Code already has a marketplace named <code>scrinotia</code> from another folder, remove it and add this one before either of the above (the button does this itself):</p>
+<p>If Claude Code already has a marketplace named <code>scrinotia</code> from another folder, run these in place of either of the above; removing the marketplace uninstalls the plugin, so it is installed afresh (the button does this itself, and turns the plugin off again if it was off):</p>
 <div class="block"><pre id="move"></pre><button data-copy="move">Copy</button></div>
 <p id="note" class="muted"></p>
 </main>

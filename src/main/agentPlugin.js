@@ -167,6 +167,7 @@ const ARGS = {
   refresh: ['plugin', 'marketplace', 'update', MARKET],
   install: ['plugin', 'install', PLUGIN_ID],
   update: ['plugin', 'update', PLUGIN_ID],
+  disable: ['plugin', 'disable', PLUGIN_ID],
 }
 
 // The commands for an `action` ('install' or 'update') given where Claude Code
@@ -175,12 +176,13 @@ const ARGS = {
 // is refreshed where it already points at the folder, and one that points
 // elsewhere is removed and added again, so that the plugin always comes from
 // the folder Scrinotia keeps.
-export function commandPlan(action, folder, marketplace) {
+export function commandPlan(action, folder, marketplace, disabled = false) {
   const step = action === 'update' ? ARGS.update : ARGS.install
   if (marketplace === 'same') return [ARGS.refresh, step]
   // Removing a marketplace uninstalls its plugins (Claude Code, 2026-12-12), so
-  // after a remove the plugin is installed afresh, whatever the action.
-  if (marketplace === 'elsewhere') return [ARGS.remove, ARGS.add(folder), ARGS.install]
+  // after a remove the plugin is installed afresh, whatever the action; and the
+  // install turns it on, so a plugin the person had turned off is turned off again.
+  if (marketplace === 'elsewhere') return [ARGS.remove, ARGS.add(folder), ARGS.install, ...(disabled ? [ARGS.disable] : [])]
   return [ARGS.add(folder), step]
 }
 
@@ -192,7 +194,7 @@ export function commandTexts(folder, platform = process.platform) {
   return {
     install: text(commandPlan('install', folder, 'absent')),
     update: text(commandPlan('update', folder, 'same')),
-    move: text([ARGS.remove, ARGS.add(folder)]),
+    move: text(commandPlan('install', folder, 'elsewhere')),
   }
 }
 
@@ -206,16 +208,54 @@ export const actionFor = (state, marketplace) =>
   state === 'missing' ? 'install' : state === 'version' || (state === 'ok' && marketplace === 'elsewhere') ? 'update' : null
 
 // Runs `claude` with each argument list in turn, without a shell, stopping at
-// the first that fails. `output` is what they printed, each under its command.
+// the first that fails. `output` is what they printed, each under its command;
+// `results` holds each command run, its arguments as one string, whether it
+// succeeded, and where it did not a short `error` (the first line of its error output).
 export async function runCommands(claude, lists, { runCommand = run, env = process.env } = {}) {
   // A `claude` that is a script finds its interpreter on PATH, which a GUI app's lacks.
   const path = [dirname(claude), env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(delimiter)
   let output = ''
+  const results = []
   for (const args of lists) {
     const { err, stdout, stderr } = await runCommand(claude, args, { env: { ...env, PATH: path }, timeout: 120000, maxBuffer: 4 * 1024 * 1024 })
     output += `$ claude ${args.join(' ')}\n${stdout}${stderr}`
     if (output && !output.endsWith('\n')) output += '\n'
-    if (err) return { ok: false, output: output + `Failed: ${err.message.split('\n')[0]}\n` }
+    if (err) {
+      const first = (text) => text.split(/\r?\n/).map((l) => l.trim()).find(Boolean)
+      const why = err.killed || err.signal ? `stopped (${err.signal ?? 'timed out'})` : (first(stderr) ?? first(stdout) ?? first(err.message) ?? 'failed')
+      results.push({ args: args.join(' '), ok: false, error: why.slice(0, 300) })
+      return { ok: false, output: output + `Failed: ${err.message.split('\n')[0]}\n`, results }
+    }
+    results.push({ args: args.join(' '), ok: true })
   }
-  return { ok: true, output }
+  return { ok: true, output, results }
+}
+
+// The one line of JSON that `scrinotia --agent-setup` prints (R6.11), and its
+// exit status. `before` and `after` are the states Agent Set-up reads (the
+// shape of currentState: plugin, marketplace, action), `commands` the results
+// of the commands run, and `error` why the plugin could not be made current.
+// The plugin is current when the state read afterwards calls for no action:
+// it is installed for the user, at the app's version or newer, from the app's
+// own folder. Turned off or not, it is left so.
+export function agentSetupReport({ appVersion, before = null, commands = [], after = null, error = null }) {
+  const now = after ?? before
+  let why = error
+  if (!why && !now) why = 'The plugin\'s state could not be read'
+  if (!why && now.action !== null) why = 'The plugin is not current after the commands ran'
+  const ok = !why
+  const report = {
+    app: PLUGIN,
+    appVersion,
+    pluginBefore: before?.plugin?.installedVersion ?? null,
+    pluginAfter: now?.plugin?.installedVersion ?? null,
+    state: before?.plugin?.state ?? null,
+    disabled: before?.plugin?.disabled ?? false,
+    marketplace: before?.marketplace?.state ?? null,
+    action: before?.action ?? null,
+    commands,
+    ok,
+    ...(ok ? {} : { error: why }),
+  }
+  return { line: JSON.stringify(report), code: ok ? 0 : 1 }
 }

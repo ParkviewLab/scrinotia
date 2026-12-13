@@ -246,12 +246,14 @@ describe('the commands', () => {
     expect(commandPlan('update', '/data/claude-plugin', 'same')).toEqual([refresh, update])
     expect(commandPlan('update', '/data/claude-plugin', 'absent')).toEqual([add, update])
     expect(commandPlan('update', '/data/claude-plugin', 'elsewhere')).toEqual([remove, add, install])
+    expect(commandPlan('update', '/data/claude-plugin', 'elsewhere', true)).toEqual([remove, add, install, ['plugin', 'disable', 'scrinotia@scrinotia']])
+    expect(commandPlan('update', '/data/claude-plugin', 'same', true)).toEqual([refresh, update])
   })
   it('are listed as text, with the move', () => {
     expect(commandTexts('/data/claude-plugin', 'linux')).toEqual({
       install: 'claude plugin marketplace add /data/claude-plugin\nclaude plugin install scrinotia@scrinotia',
       update: 'claude plugin marketplace update scrinotia\nclaude plugin update scrinotia@scrinotia',
-      move: 'claude plugin marketplace remove scrinotia\nclaude plugin marketplace add /data/claude-plugin',
+      move: 'claude plugin marketplace remove scrinotia\nclaude plugin marketplace add /data/claude-plugin\nclaude plugin install scrinotia@scrinotia',
     })
   })
   it('quote a folder whose name has a space, as macOS\'s Application Support does', () => {
@@ -294,6 +296,17 @@ describe.skipIf(process.platform === 'win32')('runCommands', () => {
     expect(r.output).toContain('no such marketplace')
     expect(r.output).toContain('Failed: exit 1')
   })
+  it('reports the first line of a failed command\'s error output, not its progress on standard output', async () => {
+    const runCommand = async () => ({ err: new Error('Command failed'), stdout: 'Installing plugin…\n', stderr: 'Plugin not found in marketplace\nmore detail\n' })
+    const r = await runCommands('/x/claude', [['plugin', 'install', 'x']], { runCommand })
+    expect(r.results).toEqual([{ args: 'plugin install x', ok: false, error: 'Plugin not found in marketplace' }])
+  })
+  it('reports a command stopped by its time limit as such', async () => {
+    const err = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM' })
+    const runCommand = async () => ({ err, stdout: 'Installing plugin…\n', stderr: '' })
+    const r = await runCommands('/x/claude', [['plugin', 'install', 'x']], { runCommand })
+    expect(r.results[0].error).toBe('stopped (SIGTERM)')
+  })
   it('closes the command\'s standard input, so that a prompt reads end-of-file and cannot hang it', async () => {
     const dir = await tmp()
     const claude = join(dir, 'claude')
@@ -301,6 +314,6 @@ describe.skipIf(process.platform === 'win32')('runCommands', () => {
     await writeFile(claude, '#!/bin/sh\ncat >/dev/null\necho "read to the end"\n')
     await chmod(claude, 0o755)
     const r = await runCommands(claude, [['plugin', 'update', 'x']])
-    expect(r).toEqual({ ok: true, output: '$ claude plugin update x\nread to the end\n' })
+    expect(r).toEqual({ ok: true, output: '$ claude plugin update x\nread to the end\n', results: [{ args: 'plugin update x', ok: true }] })
   })
 })

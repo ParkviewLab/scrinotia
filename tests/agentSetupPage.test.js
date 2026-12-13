@@ -79,7 +79,7 @@ describe('Agent Set-up page', () => {
   it('lists the move of a marketplace from another folder, and shows a note about % where there is one', async () => {
     const withNote = { ...state({ state: 'missing' }), note: 'The folder\'s path contains %' }
     const { $ } = await open(withNote)
-    expect($('move').textContent).toBe('claude plugin marketplace remove scrinotia\nclaude plugin marketplace add /data/claude-plugin')
+    expect($('move').textContent).toBe('claude plugin marketplace remove scrinotia\nclaude plugin marketplace add /data/claude-plugin\nclaude plugin install scrinotia@scrinotia')
     expect($('note').textContent).toContain('contains %')
   })
   it('says when Claude Code is not found, and offers no button', async () => {

@@ -10,7 +10,7 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { agentSetupPage } from './agentSetupPage.js'
-import { writeMarketplace, pluginStatus, marketplaceStatus, findClaude, isRunnable, commandPlan, commandTexts, actionFor, runCommands, claudeConfigDir } from './agentPlugin.js'
+import { writeMarketplace, pluginStatus, marketplaceStatus, findClaude, isRunnable, commandPlan, commandTexts, actionFor, runCommands, claudeConfigDir, agentSetupReport } from './agentPlugin.js'
 
 // The plugin's folder of its own, in the app's data folder (R6.5).
 const marketFolder = () => join(app.getPath('userData'), 'claude-plugin')
@@ -63,8 +63,33 @@ export async function performInstall() {
       return { ok: false, output: `The plugin could not be copied to ${before.folder}: ${err.message}\n`, state: before }
     }
   }
-  const result = await runCommands(before.claude.path, commandPlan(before.action, before.folder, before.marketplace.state))
+  const result = await runCommands(before.claude.path, commandPlan(before.action, before.folder, before.marketplace.state, before.plugin.disabled))
   return { ...result, state: await currentState() }
+}
+
+// `scrinotia --agent-setup` (R6.11): what the Install or Update button does,
+// with no window, reported as one line of JSON and an exit status. The plugin
+// is copied afresh, since this run did not start the app; nothing is run when
+// the plugin is already current.
+export async function runAgentSetup() {
+  const appVersion = app.getVersion()
+  const before = await currentState()
+  const fail = (error) => agentSetupReport({ appVersion, before, error })
+  // Every step must succeed: a failed copy fails the run even where the plugin
+  // installed is already current, so that the caller hears of it.
+  try {
+    await installAgentPlugin()
+  } catch (err) {
+    return fail(`The plugin could not be copied to ${before.folder}: ${err.message}`)
+  }
+  if (!before.action) return agentSetupReport({ appVersion, before, after: before })
+  if (!before.claude) return fail('Claude Code\'s claude command was not found')
+  if (!before.claude.runnable) return fail(`${before.claude.path} cannot be run without a shell; install Claude Code's native build`)
+  const result = await runCommands(before.claude.path, commandPlan(before.action, before.folder, before.marketplace.state, before.plugin.disabled))
+  let after = null
+  let readError = null
+  await currentState().then((s) => (after = s), (err) => (readError = `The plugin's state could not be read afterwards: ${err.message}`))
+  return agentSetupReport({ appVersion, before, commands: result.results, after, error: result.ok ? readError : `The command claude ${result.results.at(-1).args} failed` })
 }
 
 async function install(e) {

@@ -20,10 +20,16 @@ import { parseOpenRequest, findVaultFor, requestKind, inHiddenPath } from './ope
 import { readSettings, writeSettings } from './vaultSettings.js'
 import { normaliseStore, moveInStore } from '../shared/bookmarks.js'
 import { openAboutWindow, openLicensesWindow } from './about.js'
-import { installAgentPlugin, registerAgentIpc, openAgentSetup } from './agentSetup.js'
+import { installAgentPlugin, registerAgentIpc, openAgentSetup, runAgentSetup } from './agentSetup.js'
+import { agentSetupReport } from './agentPlugin.js'
 import { configureSpelling } from './spelling.js'
 import appIcon from '../../build/icon.png?asset'
 
+// A run from source keeps its own folder, so that it never rewrites the
+// installed app's state or its copy of the Claude Code plugin (R6.10). It is
+// set before anything reads the folder; Scrinotia serves no fixed port, so the
+// two may run at once.
+if (!app.isPackaged) app.setPath('userData', join(app.getPath('appData'), `${app.getName()}-dev`))
 const state = createState(app.getPath('userData'), join(app.getPath('appData'), 'granite-vaulting'))
 const contexts = new Map() // webContents id -> { win, root, watcher, index, flushed }
 let quitting = false
@@ -507,14 +513,33 @@ if (statusQuery) {
   Promise.all([state.openVaults(), state.recentVaults()])
     .then(([openVaults, recentVaults]) => statusReport({ version: app.getVersion(), running, openVaults, recentVaults }))
     .catch(() => statusReport({ version: app.getVersion(), running, openVaults: [], recentVaults: [] }))
-    .then((line) => process.stdout.write(line + '\n', () => app.exit(0)))
+    .then((line) => {
+      // A reader that has gone away (EPIPE) must not leave an unhandled error.
+      process.stdout.on('error', () => app.exit(0))
+      process.stdout.write(line + '\n', () => app.exit(0))
+    })
 }
+// `scrinotia --agent-setup` (R6.11) does what Agent Set-up's button does, with
+// no window, prints one line of JSON and exits 0 when the plugin is current,
+// else 1. It never asks for the single-copy lock, so a running copy neither
+// stops it nor hears of it.
+const agentSetupRun = !statusQuery && process.argv.includes('--agent-setup')
+if (agentSetupRun) {
+  if (process.platform === 'darwin') app.dock?.hide()
+  runAgentSetup()
+    .catch((err) => agentSetupReport({ appVersion: app.getVersion(), error: String(err?.message ?? err) }))
+    .then(({ line, code }) => {
+      process.stdout.on('error', () => app.exit(code))
+      process.stdout.write(line + '\n', () => app.exit(code))
+    })
+}
+const commandOnly = statusQuery || agentSetupRun
 // A second launch reads its own arguments and passes the request on whole:
 // the argv the first copy receives may be reordered by Chromium, which moves
 // switches such as --open away from their values.
-const firstRequest = statusQuery ? null : parseOpenRequest(process.argv)
-const gotLock = !statusQuery && app.requestSingleInstanceLock({ request: firstRequest })
-if (!gotLock && !statusQuery) app.quit()
+const firstRequest = commandOnly ? null : parseOpenRequest(process.argv)
+const gotLock = !commandOnly && app.requestSingleInstanceLock({ request: firstRequest })
+if (!gotLock && !commandOnly) app.quit()
 const pendingRequests = []
 let windowsReady = false
 
