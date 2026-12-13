@@ -81,11 +81,11 @@ export async function runAgentSetup() {
     return fail(`The plugin could not be copied to ${before.folder}: ${err.message}`)
   }
   if (!before.action) return agentSetupReport({ appVersion, before, after: before })
-  if (!before.claude) return fail('Claude Code\'s claude command was not found.')
-  if (!before.claude.runnable) return fail(`${before.claude.path} cannot be run without a shell; install Claude Code's native build.`)
+  if (!before.claude) return fail('Claude Code\'s claude command was not found')
+  if (!before.claude.runnable) return fail(`${before.claude.path} cannot be run without a shell; install Claude Code's native build`)
   const result = await runCommands(before.claude.path, commandPlan(before.action, before.folder, before.marketplace.state, before.plugin.disabled))
   const after = await currentState()
-  return agentSetupReport({ appVersion, before, commands: result.results, after, error: result.ok ? null : 'A Claude Code command failed.' })
+  return agentSetupReport({ appVersion, before, commands: result.results, after, error: result.ok ? null : 'A Claude Code command failed' })
 }
 
 async function install(e) {

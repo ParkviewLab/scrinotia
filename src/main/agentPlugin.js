@@ -210,7 +210,7 @@ export const actionFor = (state, marketplace) =>
 // Runs `claude` with each argument list in turn, without a shell, stopping at
 // the first that fails. `output` is what they printed, each under its command;
 // `results` holds each command run, its arguments as one string, whether it
-// succeeded, and where it did not a short `error` (its last line of output).
+// succeeded, and where it did not a short `error` (the first line of its error output).
 export async function runCommands(claude, lists, { runCommand = run, env = process.env } = {}) {
   // A `claude` that is a script finds its interpreter on PATH, which a GUI app's lacks.
   const path = [dirname(claude), env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(delimiter)
@@ -221,8 +221,8 @@ export async function runCommands(claude, lists, { runCommand = run, env = proce
     output += `$ claude ${args.join(' ')}\n${stdout}${stderr}`
     if (output && !output.endsWith('\n')) output += '\n'
     if (err) {
-      const said = `${stderr}\n${stdout}`.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-      results.push({ args: args.join(' '), ok: false, error: (said.at(-1) ?? err.message.split('\n')[0]).slice(0, 300) })
+      const first = (text) => text.split(/\r?\n/).map((l) => l.trim()).find(Boolean)
+      results.push({ args: args.join(' '), ok: false, error: (first(stderr) ?? first(stdout) ?? first(err.message) ?? 'failed').slice(0, 300) })
       return { ok: false, output: output + `Failed: ${err.message.split('\n')[0]}\n`, results }
     }
     results.push({ args: args.join(' '), ok: true })
@@ -240,8 +240,8 @@ export async function runCommands(claude, lists, { runCommand = run, env = proce
 export function agentSetupReport({ appVersion, before = null, commands = [], after = null, error = null }) {
   const now = after ?? before
   let why = error
-  if (!why && !now) why = 'The plugin\'s state could not be read.'
-  if (!why && now.action !== null) why = 'The plugin is not current after the commands ran.'
+  if (!why && !now) why = 'The plugin\'s state could not be read'
+  if (!why && now.action !== null) why = 'The plugin is not current after the commands ran'
   const ok = !why
   const report = {
     app: PLUGIN,
@@ -249,6 +249,7 @@ export function agentSetupReport({ appVersion, before = null, commands = [], aft
     pluginBefore: before?.plugin?.installedVersion ?? null,
     pluginAfter: now?.plugin?.installedVersion ?? null,
     state: before?.plugin?.state ?? null,
+    disabled: before?.plugin?.disabled ?? false,
     marketplace: before?.marketplace?.state ?? null,
     action: before?.action ?? null,
     commands,

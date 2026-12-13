@@ -193,7 +193,7 @@ case "$2" in install|update) mkdir -p "${config}/plugins"; echo '${record}' > "$
       const r = report(await runAgentSetup())
       const folder = join(fake.userData, 'claude-plugin')
       expect(r).toEqual({
-        app: 'scrinotia', appVersion: version, pluginBefore: null, pluginAfter: version, state: 'missing', marketplace: 'absent', action: 'install',
+        app: 'scrinotia', appVersion: version, pluginBefore: null, pluginAfter: version, state: 'missing', disabled: false, marketplace: 'absent', action: 'install',
         commands: [{ args: `plugin marketplace add ${folder}`, ok: true }, { args: 'plugin install scrinotia@scrinotia', ok: true }], ok: true, code: 0,
       })
       expect((await stat(join(folder, '.claude-plugin', 'marketplace.json'))).isFile()).toBe(true)
@@ -222,6 +222,7 @@ case "$2" in install|update) mkdir -p "${config}/plugins"; echo '${record}' > "$
       await writeFile(join(config, 'settings.json'), JSON.stringify({ enabledPlugins: { [PLUGIN_ID]: false } }))
       await claudeThatInstalls(version)
       const r = report(await runAgentSetup())
+      expect(r).toMatchObject({ state: 'ok', disabled: true, marketplace: 'elsewhere', action: 'update' })
       expect(r.commands.map((c) => c.args)).toEqual(['plugin marketplace remove scrinotia', `plugin marketplace add ${join(fake.userData, 'claude-plugin')}`, 'plugin install scrinotia@scrinotia', 'plugin disable scrinotia@scrinotia'])
     })
 
