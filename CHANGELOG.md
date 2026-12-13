@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.33.0] - 2026-12-13
+
+### Highlights
+
+This release adds a `--scrinotia --agent-setup` command — more precisely, `scrinotia --agent-setup` — which performs the same install or update of the Claude Code plugin as the Install or Update button in Help, Agent Set-up…, but without opening a window: it prints a single line of JSON describing what it did and exits 0 when the plugin is current afterwards and 1 when it is not, and it leaves any running copy of the app alone. A plugin that was disabled now stays disabled after the marketplace is moved, and the by-hand instructions for that move now list remove, add and install rather than omitting the install step.
+
+### Features
+
+- --agent-setup installs or updates the Claude Code plugin without a window (R6.11) (#176)
+
+### Bug fixes
+
+- A moved plugin stays off if it was off; a run from source keeps its own folder (R6.10) (#175)
+
 ## [v0.32.0] - 2026-12-12
 
 ### Highlights
