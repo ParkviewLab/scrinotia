@@ -93,14 +93,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
       <div class="splitter" id="split-right" role="separator" aria-orientation="vertical" title="Drag to resize; double-click to reset"></div>
       <aside class="links" id="links">
         <div class="panel-card"><img id="panel-card" alt="Scrinotia, pronounced skri-NO-tee-a: the scroll-case of knowledge" /></div>
-        <h3>Outline</h3>
-        <ul id="outline" class="outline"></ul>
-        <h3>Backlinks <span id="backlinks-count" class="muted"></span></h3>
-        <ul id="backlinks" class="link-list"></ul>
-        <h3>Unlinked mentions <span id="unlinked-count" class="muted"></span></h3>
-        <ul id="unlinked" class="link-list"></ul>
-        <h3>Outgoing links <span id="outgoing-count" class="muted"></span></h3>
-        <ul id="outgoing" class="link-list"></ul>
+        <section class="panel-section" data-section="outline">
+          <h3><button type="button" class="section-head" aria-expanded="true" aria-controls="outline">Outline</button></h3>
+          <ul id="outline" class="outline"></ul>
+        </section>
+        <section class="panel-section" data-section="backlinks">
+          <h3><button type="button" class="section-head" aria-expanded="true" aria-controls="backlinks">Backlinks <span id="backlinks-count" class="muted"></span></button></h3>
+          <ul id="backlinks" class="link-list"></ul>
+        </section>
+        <section class="panel-section" data-section="unlinked">
+          <h3><button type="button" class="section-head" aria-expanded="true" aria-controls="unlinked">Unlinked mentions <span id="unlinked-count" class="muted"></span></button></h3>
+          <ul id="unlinked" class="link-list"></ul>
+        </section>
+        <section class="panel-section" data-section="outgoing">
+          <h3><button type="button" class="section-head" aria-expanded="true" aria-controls="outgoing">Outgoing links <span id="outgoing-count" class="muted"></span></button></h3>
+          <ul id="outgoing" class="link-list"></ul>
+        </section>
       </aside>
     </section>
     <div id="diagram-full" class="diagram-full" hidden><div id="diagram-full-frame"></div></div>
