@@ -183,6 +183,7 @@ cat >/dev/null
 echo "$@" >> "${log}"
 ${fail ? `case "$*" in *"${fail}"*) echo "boom: $*" >&2; exit 1;; esac` : ''}
 case "$2" in install|update) mkdir -p "${config}/plugins"; echo '${record}' > "${config}/plugins/installed_plugins.json";; esac
+case "$2 $3" in "marketplace add") echo "{\\"scrinotia\\":{\\"source\\":{\\"source\\":\\"directory\\",\\"path\\":\\"$4\\"}}}" > "${config}/plugins/known_marketplaces.json";; esac
 `)
     }
     const report = (r) => ({ ...JSON.parse(r.line), code: r.code })
@@ -222,7 +223,7 @@ case "$2" in install|update) mkdir -p "${config}/plugins"; echo '${record}' > "$
       await writeFile(join(config, 'settings.json'), JSON.stringify({ enabledPlugins: { [PLUGIN_ID]: false } }))
       await claudeThatInstalls(version)
       const r = report(await runAgentSetup())
-      expect(r).toMatchObject({ state: 'ok', disabled: true, marketplace: 'elsewhere', action: 'update' })
+      expect(r).toMatchObject({ state: 'ok', disabled: true, marketplace: 'elsewhere', action: 'update', ok: true, code: 0 })
       expect(r.commands.map((c) => c.args)).toEqual(['plugin marketplace remove scrinotia', `plugin marketplace add ${join(fake.userData, 'claude-plugin')}`, 'plugin install scrinotia@scrinotia', 'plugin disable scrinotia@scrinotia'])
     })
 
@@ -251,6 +252,14 @@ case "$2" in install|update) mkdir -p "${config}/plugins"; echo '${record}' > "$
       const r = report(await runAgentSetup()) // the ordinary stand-in installs nothing
       expect(r).toMatchObject({ ok: false, code: 1 })
       expect(r.error).toMatch(/not current/)
+    })
+
+    it('succeeds where the plugin is current, even if the copy fails', async () => {
+      await settle({ installed: version, marketplace: join(home, 'a-file', 'claude-plugin') })
+      fake.userData = join(home, 'a-file')
+      await writeFile(fake.userData, 'not a folder')
+      const r = report(await runAgentSetup())
+      expect(r).toMatchObject({ state: 'ok', action: null, commands: [], ok: true, code: 0 })
     })
 
     it('fails where the plugin cannot be copied', async () => {

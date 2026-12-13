@@ -222,7 +222,8 @@ export async function runCommands(claude, lists, { runCommand = run, env = proce
     if (output && !output.endsWith('\n')) output += '\n'
     if (err) {
       const first = (text) => text.split(/\r?\n/).map((l) => l.trim()).find(Boolean)
-      results.push({ args: args.join(' '), ok: false, error: (first(stderr) ?? first(stdout) ?? first(err.message) ?? 'failed').slice(0, 300) })
+      const why = err.killed || err.signal ? `stopped (${err.signal ?? 'timed out'})` : (first(stderr) ?? first(stdout) ?? first(err.message) ?? 'failed')
+      results.push({ args: args.join(' '), ok: false, error: why.slice(0, 300) })
       return { ok: false, output: output + `Failed: ${err.message.split('\n')[0]}\n`, results }
     }
     results.push({ args: args.join(' '), ok: true })

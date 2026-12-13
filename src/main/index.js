@@ -513,7 +513,11 @@ if (statusQuery) {
   Promise.all([state.openVaults(), state.recentVaults()])
     .then(([openVaults, recentVaults]) => statusReport({ version: app.getVersion(), running, openVaults, recentVaults }))
     .catch(() => statusReport({ version: app.getVersion(), running, openVaults: [], recentVaults: [] }))
-    .then((line) => process.stdout.write(line + '\n', () => app.exit(0)))
+    .then((line) => {
+      // A reader that has gone away (EPIPE) must not leave an unhandled error.
+      process.stdout.on('error', () => app.exit(0))
+      process.stdout.write(line + '\n', () => app.exit(0))
+    })
 }
 // `scrinotia --agent-setup` (R6.11) does what Agent Set-up's button does, with
 // no window, prints one line of JSON and exits 0 when the plugin is current,
@@ -524,7 +528,10 @@ if (agentSetupRun) {
   if (process.platform === 'darwin') app.dock?.hide()
   runAgentSetup()
     .catch((err) => agentSetupReport({ appVersion: app.getVersion(), error: String(err?.message ?? err) }))
-    .then(({ line, code }) => process.stdout.write(line + '\n', () => app.exit(code)))
+    .then(({ line, code }) => {
+      process.stdout.on('error', () => app.exit(code))
+      process.stdout.write(line + '\n', () => app.exit(code))
+    })
 }
 const commandOnly = statusQuery || agentSetupRun
 // A second launch reads its own arguments and passes the request on whole:
