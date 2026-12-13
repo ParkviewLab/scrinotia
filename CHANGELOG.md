@@ -4,6 +4,16 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.33.1] - 2026-12-13
+
+### Highlights
+
+On Linux, `--agent-setup` and `--status` now work on machines with no display, such as over SSH, where they previously failed with "Missing X server or $DISPLAY" and exited without printing their JSON output. Command-line runs on Linux relaunch themselves in headless mode and pass through the result and exit code, regardless of the `DISPLAY`, `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE` settings. macOS and Windows behaviour is unchanged.
+
+### Bug fixes
+
+- --agent-setup and --status need no display on Linux (R6.11) (#178)
+
 ## [v0.33.0] - 2026-12-13
 
 ### Highlights
