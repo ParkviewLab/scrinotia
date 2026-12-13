@@ -23,7 +23,7 @@ import { normaliseStore, moveInStore } from '../shared/bookmarks.js'
 import { openAboutWindow, openLicensesWindow } from './about.js'
 import { installAgentPlugin, registerAgentIpc, openAgentSetup, runAgentSetup } from './agentSetup.js'
 import { agentSetupReport } from './agentPlugin.js'
-import { needsHeadlessRestart } from './headless.js'
+import { needsHeadlessRestart, headlessArgs } from './headless.js'
 import { configureSpelling } from './spelling.js'
 import appIcon from '../../build/icon.png?asset'
 
@@ -35,7 +35,12 @@ if (!app.isPackaged) app.setPath('userData', join(app.getPath('appData'), `${app
 // A command-line run on Linux starts itself again headless, so that it needs no display,
 // passing on its output and exit code (R6.11).
 if (needsHeadlessRestart(process.platform, process.argv)) {
-  const run = spawnSync(process.execPath, [...process.argv.slice(1), '--ozone-platform=headless'], { stdio: 'inherit' })
+  const run = spawnSync(process.execPath, headlessArgs(process.argv), { stdio: 'inherit' })
+  if (run.status === null && process.argv.includes('--agent-setup')) {
+    // The restarted run could not start or was stopped, so it printed nothing.
+    const why = run.error ? run.error.message : `stopped by ${run.signal}`
+    process.stdout.write(agentSetupReport({ appVersion: app.getVersion(), error: `The headless run failed: ${why}` }).line + '\n')
+  }
   process.exit(run.status ?? 1) // at once, so that nothing below runs in this copy
 }
 const state = createState(app.getPath('userData'), join(app.getPath('appData'), 'granite-vaulting'))

@@ -11,5 +11,11 @@
 export function needsHeadlessRestart(platform, argv) {
   return platform === 'linux' &&
     (argv.includes('--status') || argv.includes('--agent-setup')) &&
-    !argv.some((a) => a.startsWith('--ozone-platform'))
+    !argv.some((a) => a === '--ozone-platform' || a.startsWith('--ozone-platform='))
+}
+
+// The arguments of the restarted run: the switch goes first, since Chromium
+// reads no switch after a bare `--`.
+export function headlessArgs(argv) {
+  return ['--ozone-platform=headless', ...argv.slice(1)]
 }
