@@ -75,19 +75,21 @@ export async function runAgentSetup() {
   const appVersion = app.getVersion()
   const before = await currentState()
   const fail = (error) => agentSetupReport({ appVersion, before, error })
-  // A plugin already current needs nothing from the copy, so a failed copy
-  // fails the run only where commands must install from it.
-  let copyError = null
-  await installAgentPlugin().catch((err) => (copyError = err))
+  // Every step must succeed: a failed copy fails the run even where the plugin
+  // installed is already current, so that the caller hears of it.
+  try {
+    await installAgentPlugin()
+  } catch (err) {
+    return fail(`The plugin could not be copied to ${before.folder}: ${err.message}`)
+  }
   if (!before.action) return agentSetupReport({ appVersion, before, after: before })
-  if (copyError) return fail(`The plugin could not be copied to ${before.folder}: ${copyError.message}`)
   if (!before.claude) return fail('Claude Code\'s claude command was not found')
   if (!before.claude.runnable) return fail(`${before.claude.path} cannot be run without a shell; install Claude Code's native build`)
   const result = await runCommands(before.claude.path, commandPlan(before.action, before.folder, before.marketplace.state, before.plugin.disabled))
   let after = null
   let readError = null
   await currentState().then((s) => (after = s), (err) => (readError = `The plugin's state could not be read afterwards: ${err.message}`))
-  return agentSetupReport({ appVersion, before, commands: result.results, after, error: result.ok ? readError : 'A Claude Code command failed' })
+  return agentSetupReport({ appVersion, before, commands: result.results, after, error: result.ok ? readError : `The command claude ${result.results.at(-1).args} failed` })
 }
 
 async function install(e) {

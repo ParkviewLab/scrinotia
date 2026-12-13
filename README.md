@@ -85,13 +85,13 @@ To install or update Scrinotia's Claude Code plugin without opening a window, as
 scrinotia --agent-setup
 ```
 
-It works whether or not Scrinotia is running, prints one line of JSON and exits with status 0 when the plugin is now current, 1 when it could not be made so, for example:
+It works whether or not Scrinotia is running, prints one line of JSON and exits with status 0 when every step succeeded and the plugin is now current, 1 otherwise, for example:
 
 ```json
 {"app":"scrinotia","appVersion":"x.y.z","pluginBefore":"x.y.w","pluginAfter":"x.y.z","state":"version","disabled":false,"marketplace":"same","action":"update","commands":[{"args":"plugin marketplace update scrinotia","ok":true},{"args":"plugin update scrinotia@scrinotia","ok":true}],"ok":true}
 ```
 
-`state` is the plugin's state before (`missing`, `version`, `ok` or `newer`), `action` what was run for it (`install`, `update` or `null`), and `commands` each Claude Code command run, with an `error` where one failed; when `ok` is false an `error` says why. A plugin newer than the app, or already current, is left as it is, and one turned off stays off. On macOS run the program inside the bundle, as for `--open`.
+`state` is the plugin's state before (`missing`, `version`, `ok` or `newer`), `action` what was run for it (`install`, `update` or `null`), and `commands` each Claude Code command run, with an `error` where one failed; when `ok` is false an `error` names the step that failed. A plugin newer than the app, or already current, is left as it is, and one turned off stays off. On macOS run the program inside the bundle, as for `--open`.
 
 ## Develop
 
