@@ -13,7 +13,7 @@
 // `claude` can be found.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, mkdir, writeFile, readFile, readdir, stat, chmod } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, readdir, stat, chmod, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -33,7 +33,7 @@ vi.mock('electron', () => ({
   shell: {},
 }))
 
-const { installAgentPlugin, currentState, performInstall } = await import('../src/main/agentSetup.js')
+const { installAgentPlugin, currentState, performInstall, runAgentSetup } = await import('../src/main/agentSetup.js')
 const { PLUGIN_ID } = await import('../src/main/agentPlugin.js')
 const version = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).version
 
@@ -170,5 +170,96 @@ describe.skipIf(process.platform === 'win32')('Agent Set-up', () => {
     // which shows that the check above would have caught a run made anywhere else.
     await performInstall()
     expect(Object.keys(await treeOf(config))).toContain(join(config, 'touched'))
+  })
+
+  // `scrinotia --agent-setup` (R6.11). The stand-in claude here also records
+  // an install or update as Claude Code would, at the version given.
+  describe('--agent-setup', () => {
+    const claudeThatInstalls = async (at, { fail } = {}) => {
+      const claude = join(home, '.local', 'bin', 'claude')
+      const record = `{"version":2,"plugins":{"${PLUGIN_ID}":[{"scope":"user","version":"${at}"}]}}`
+      await writeFile(claude, `#!/bin/sh
+cat >/dev/null
+echo "$@" >> "${log}"
+${fail ? `case "$*" in *"${fail}"*) echo "boom: $*" >&2; exit 1;; esac` : ''}
+case "$2" in install|update) mkdir -p "${config}/plugins"; echo '${record}' > "${config}/plugins/installed_plugins.json";; esac
+`)
+    }
+    const report = (r) => ({ ...JSON.parse(r.line), code: r.code })
+
+    it('installs a missing plugin and reports it current', async () => {
+      await settle()
+      await claudeThatInstalls(version)
+      const r = report(await runAgentSetup())
+      const folder = join(fake.userData, 'claude-plugin')
+      expect(r).toEqual({
+        app: 'scrinotia', appVersion: version, pluginBefore: null, pluginAfter: version, state: 'missing', marketplace: 'absent', action: 'install',
+        commands: [{ args: `plugin marketplace add ${folder}`, ok: true }, { args: 'plugin install scrinotia@scrinotia', ok: true }], ok: true, code: 0,
+      })
+      expect((await stat(join(folder, '.claude-plugin', 'marketplace.json'))).isFile()).toBe(true)
+    })
+
+    it('updates an older plugin from the app\'s folder', async () => {
+      await settle({ installed: '0.0.1', marketplace: join(fake.userData, 'claude-plugin') })
+      await claudeThatInstalls(version)
+      const r = report(await runAgentSetup())
+      expect(r).toMatchObject({ pluginBefore: '0.0.1', pluginAfter: version, state: 'version', marketplace: 'same', action: 'update', ok: true, code: 0 })
+      expect(r.commands.map((c) => c.args)).toEqual(['plugin marketplace update scrinotia', 'plugin update scrinotia@scrinotia'])
+    })
+
+    it('runs nothing, and succeeds, where the plugin is current or newer', async () => {
+      for (const installed of [version, '999.0.0']) {
+        await settle({ installed, marketplace: join(fake.userData, 'claude-plugin') })
+        const r = report(await runAgentSetup())
+        expect(r).toMatchObject({ pluginBefore: installed, pluginAfter: installed, action: null, commands: [], ok: true, code: 0 })
+        expect(r.error).toBeUndefined()
+      }
+      expect(await ran()).toEqual([])
+    })
+
+    it('leaves a plugin turned off as it is, and turns it off again after a move', async () => {
+      await settle({ installed: version, marketplace: '/old/place' })
+      await writeFile(join(config, 'settings.json'), JSON.stringify({ enabledPlugins: { [PLUGIN_ID]: false } }))
+      await claudeThatInstalls(version)
+      const r = report(await runAgentSetup())
+      expect(r.commands.map((c) => c.args)).toEqual(['plugin marketplace remove scrinotia', `plugin marketplace add ${join(fake.userData, 'claude-plugin')}`, 'plugin install scrinotia@scrinotia', 'plugin disable scrinotia@scrinotia'])
+    })
+
+    it('fails, running nothing, where Claude Code is not found', async () => {
+      await settle()
+      await rm(join(home, '.local', 'bin', 'claude'))
+      const r = report(await runAgentSetup())
+      expect(r).toMatchObject({ state: 'missing', action: 'install', commands: [], ok: false, code: 1 })
+      expect(r.error).toMatch(/not found/)
+    })
+
+    it('fails, stopping at the command that failed, with its error', async () => {
+      await settle()
+      await claudeThatInstalls(version, { fail: 'install' })
+      const r = report(await runAgentSetup())
+      expect(r.ok).toBe(false)
+      expect(r.code).toBe(1)
+      expect(r.commands).toHaveLength(2)
+      expect(r.commands[1]).toEqual({ args: 'plugin install scrinotia@scrinotia', ok: false, error: 'boom: plugin install scrinotia@scrinotia' })
+      expect(r.pluginAfter).toBeNull()
+      expect(r.error).toMatch(/command failed/)
+    })
+
+    it('fails where the commands succeed but the plugin is still not current', async () => {
+      await settle()
+      const r = report(await runAgentSetup()) // the ordinary stand-in installs nothing
+      expect(r).toMatchObject({ ok: false, code: 1 })
+      expect(r.error).toMatch(/not current/)
+    })
+
+    it('fails where the plugin cannot be copied', async () => {
+      await settle({ installed: '0.0.1' })
+      fake.userData = join(home, 'a-file')
+      await writeFile(fake.userData, 'not a folder')
+      const r = report(await runAgentSetup())
+      expect(r).toMatchObject({ ok: false, code: 1, commands: [] })
+      expect(r.error).toMatch(/could not be copied/)
+      expect(await ran()).toEqual([])
+    })
   })
 })

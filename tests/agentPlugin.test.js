@@ -303,6 +303,6 @@ describe.skipIf(process.platform === 'win32')('runCommands', () => {
     await writeFile(claude, '#!/bin/sh\ncat >/dev/null\necho "read to the end"\n')
     await chmod(claude, 0o755)
     const r = await runCommands(claude, [['plugin', 'update', 'x']])
-    expect(r).toEqual({ ok: true, output: '$ claude plugin update x\nread to the end\n' })
+    expect(r).toEqual({ ok: true, output: '$ claude plugin update x\nread to the end\n', results: [{ args: 'plugin update x', ok: true }] })
   })
 })
