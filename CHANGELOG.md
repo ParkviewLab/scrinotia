@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.34.0] - 2026-12-13
+
+### Highlights
+
+The right panel's four sections — Outline, Backlinks, Unlinked mentions and Outgoing links — now roll up and down with a click on the heading or Enter or Space, with a marker matching the one folders have in the file tree; a rolled-up section shows just its heading and count, and which sections are rolled up is saved with the rest of the layout, per vault, on the machine. A tab's right-click menu also gains Copy Pathname, below the system's reveal item, matching the file tree's menu. The README's version line has been brought up to date.
+
+### Features
+
+- Sections of the right panel roll up; Copy Pathname on a tab's menu (#180)
+
+### Docs
+
+- README version line for v0.34.0 (#181)
+
 ## [v0.33.1] - 2026-12-13
 
 ### Highlights
