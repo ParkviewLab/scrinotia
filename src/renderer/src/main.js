@@ -31,6 +31,7 @@ import { reachesIntoEmbed } from './embedSelection.js'
 import { searchLinkFor } from '../../shared/searchLinks.js'
 import { fuzzyRank } from './fuzzy.js'
 import { landing } from './landing.js'
+import { cleanRolled, panelSections } from './panelSections.js'
 import { diskConflict } from './conflicts.js'
 import { PATH_TYPE, FOLDER_TYPE, dragData, noteAccepts, treeDrop } from './dragTypes.js'
 import { resultsTree } from './resultsTree.js'
@@ -811,10 +812,12 @@ function renderTabs() {
           { type: 'separator' },
           { id: 'tree', label: 'Reveal in file tree' },
           { id: 'reveal', label: REVEAL_LABEL },
+          { id: 'copy-path', label: 'Copy Pathname' },
         ])
         if (choice === 'close') closeTab(i)
         if (choice === 'tree') revealInTree(tabs.list[i])
         if (choice === 'reveal') api.showPath(tabs.list[i]).catch((err) => showError($('pane-error'), err))
+        if (choice === 'copy-path') api.copyPath(tabs.list[i]).catch((err) => showError($('pane-error'), err))
         if (choice === 'others') {
           const keep = tabs.list[i]
           tabs.hist = [tabs.hist[i]]
@@ -3107,8 +3110,14 @@ async function renderFieldValues() {
 const DEFAULT_WIDTH = 280
 // The split view's divider (item 15) sets the editor's share of the note
 // area, also remembered on this machine (R6.5).
-const layout = { leftOpen: true, rightOpen: true, leftWidth: DEFAULT_WIDTH, rightWidth: DEFAULT_WIDTH, editorShare: DEFAULT_SHARE }
+// The right panel's sections roll up and down (R6.7); which are rolled up is
+// remembered with the rest.
+const layout = { leftOpen: true, rightOpen: true, leftWidth: DEFAULT_WIDTH, rightWidth: DEFAULT_WIDTH, editorShare: DEFAULT_SHARE, rolled: [] }
 let saveLayoutTimer = null
+const sections = panelSections($('links'), (rolled) => {
+  layout.rolled = rolled
+  saveLayout()
+})
 
 function applyLayout() {
   const ws = $('workspace')
@@ -3225,6 +3234,8 @@ api
     if (Number.isFinite(saved.leftWidth)) layout.leftWidth = Math.max(160, Math.min(600, saved.leftWidth))
     if (Number.isFinite(saved.rightWidth)) layout.rightWidth = Math.max(160, Math.min(600, saved.rightWidth))
     if (Number.isFinite(saved.editorShare)) layout.editorShare = Math.max(0.1, Math.min(0.9, saved.editorShare))
+    layout.rolled = cleanRolled(saved.rolled)
+    sections.set(layout.rolled)
   })
   .catch(() => {})
   .finally(applyLayout)

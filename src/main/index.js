@@ -318,7 +318,8 @@ function registerIpc() {
   on('file:readBytes', (e, rel) => vault.readBytes(rootOf(e), rel))
   // Shows the entry in the system's file manager, selected where it can be.
   on('show:path', (e, rel) => shell.showItemInFolder(vault.resolveInside(rootOf(e), rel)))
-  // Copy Pathname (R2.3): the item's full path on disk, into the clipboard.
+  // Copy Pathname (R2.3, R2.5): the full path on disk of a tree item or a
+  // tab's file, into the clipboard.
   on('path:copy', (e, rel) => {
     const full = vault.resolveInside(rootOf(e), rel)
     clipboard.writeText(full)
