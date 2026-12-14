@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Gary Frattarola <garyf@parkviewlab.ai>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { cp, mkdtemp, rm, readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises'
+import { cp, link, mkdtemp, rm, readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -91,6 +91,29 @@ describe('note operations', () => {
     await expect(move(root, 'Ideas.md', 'Welcome.md')).rejects.toThrow()
     expect(await move(root, 'Ideas.md', 'Projects/Ideas.md')).toBe('Projects/Ideas.md')
     expect(await readFile(join(root, 'Projects', 'Ideas.md'), 'utf8')).toContain('# Ideas')
+  })
+
+  // On a disk that ignores letter case the new name finds the entry itself.
+  it('renames a note and a folder when only the capitals change', async () => {
+    expect(await move(root, 'Ideas.md', 'IDEAS.md')).toBe('IDEAS.md')
+    const top = await readdir(root)
+    expect(top).toContain('IDEAS.md')
+    expect(top).not.toContain('Ideas.md')
+    expect(await readFile(join(root, 'IDEAS.md'), 'utf8')).toContain('# Ideas')
+
+    await mkdir(join(root, 'Projects', 'MAch5'))
+    await writeFile(join(root, 'Projects', 'MAch5', 'Build.md'), 'kept')
+    expect(await move(root, 'Projects/MAch5', 'Projects/Mach5')).toBe('Projects/Mach5')
+    const inside = await readdir(join(root, 'Projects'))
+    expect(inside).toContain('Mach5')
+    expect(inside).not.toContain('MAch5')
+    expect(await readFile(join(root, 'Projects', 'Mach5', 'Build.md'), 'utf8')).toBe('kept')
+  })
+
+  it('refuses a move onto another name of the same file', async () => {
+    await link(join(root, 'Ideas.md'), join(root, 'Other.md'))
+    await expect(move(root, 'Ideas.md', 'Other.md')).rejects.toThrow('already exists')
+    expect(await readdir(root)).toEqual(expect.arrayContaining(['Ideas.md', 'Other.md']))
   })
 
   it('writes pasted bytes under a free name, creating the folder', async () => {
