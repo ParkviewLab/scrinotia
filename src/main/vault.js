@@ -172,11 +172,25 @@ export async function createFolder(root, folderRel, base = 'New folder') {
   return rel
 }
 
-// Rename or move; refuses to overwrite an existing entry.
+// Whether `to` is `from` itself under another spelling: a filesystem that
+// ignores letter case finds the entry being renamed when asked for its new
+// name. It is the same entry, and its folder lists no entry spelled as `to`.
+async function respelling(from, to) {
+  try {
+    const [a, b] = await Promise.all([stat(from, { bigint: true }), stat(to, { bigint: true })])
+    if (a.dev !== b.dev || a.ino !== b.ino) return false
+    return !(await readdir(dirname(to))).includes(basename(to))
+  } catch {
+    return false
+  }
+}
+
+// Rename or move; refuses to overwrite an existing entry. A rename that only
+// respells the entry's own name (MAch5 to Mach5) overwrites nothing (R2.3).
 export async function move(root, fromRel, toRel) {
   const from = resolveInside(root, fromRel)
   const to = resolveInside(root, toRel)
-  if (await exists(to)) throw new Error(`already exists: ${toRel}`)
+  if ((await exists(to)) && !(await respelling(from, to))) throw new Error(`already exists: ${toRel}`)
   await mkdir(dirname(to), { recursive: true })
   await rename(from, to)
   return toRel
