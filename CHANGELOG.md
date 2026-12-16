@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.34.1] - 2026-12-16
+
+### Highlights
+
+Renaming a note or folder to change only the capitalisation of its name now works on case-insensitive filesystems such as those on macOS, where it was previously refused with an "already exists" error. Renames onto a genuinely different existing entry are still refused as before. The only other change is a README version line update.
+
+### Bug fixes
+
+- A rename that changes only the capitals of a name (#183)
+
+### Docs
+
+- README version line for v0.34.1 (#184)
+
 ## [v0.34.0] - 2026-12-13
 
 ### Highlights
