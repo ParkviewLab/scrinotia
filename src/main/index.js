@@ -596,7 +596,7 @@ async function reopenVaults() {
   }
 }
 
-async function openRequested({ path, heading, line, find }) {
+async function openRequested({ path, heading, line, find, reveal }) {
   const kind = await requestKind(path, { isFolder: isDir, exists: isFile })
   if (!kind) {
     dialog.showErrorBox('Scrinotia', `Cannot open ${path}: it does not exist or lies in a hidden folder.`)
@@ -629,7 +629,7 @@ async function openRequested({ path, heading, line, find }) {
   }
   const ctx = windowFor(found.root)
   focusWindow(ctx.win)
-  const send = () => ctx.win.webContents.send('open:request', { root: found.root, rel: found.rel, heading, line, find })
+  const send = () => ctx.win.webContents.send('open:request', { root: found.root, rel: found.rel, heading, line, find, reveal })
   if (ctx.win.webContents.isLoading()) ctx.win.webContents.once('did-finish-load', send)
   else send()
 }

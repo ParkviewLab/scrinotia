@@ -10,10 +10,11 @@ describe('parseOpenRequest: links', () => {
       heading: 'Goals & more',
       line: 12,
       find: null,
+      reveal: false,
     })
   })
   it('makes heading and line optional', () => {
-    expect(parseOpenRequest('scrinotia://open?path=/a/b.md')).toEqual({ path: '/a/b.md', heading: null, line: null, find: null })
+    expect(parseOpenRequest('scrinotia://open?path=/a/b.md')).toEqual({ path: '/a/b.md', heading: null, line: null, find: null, reveal: false })
   })
   it('keeps a literal plus in an encoded path', () => {
     expect(parseOpenRequest('scrinotia://open?path=%2Fa%2Fc%2Bd.md').path).toBe('/a/c+d.md')
@@ -32,12 +33,26 @@ describe('parseOpenRequest: links', () => {
   })
 })
 
+describe('parseOpenRequest: reveal (R2.11)', () => {
+  it('reads reveal=1 from a link and --reveal from a command line', () => {
+    expect(parseOpenRequest('scrinotia://open?path=/a/b.md&reveal=1').reveal).toBe(true)
+    expect(parseOpenRequest(['x', '--open', '/a/b.md', '--reveal']).reveal).toBe(true)
+    expect(parseOpenRequest(['x', '--reveal', '--open=/a/b.md', '--heading', 'H'])).toEqual({ path: '/a/b.md', heading: 'H', line: null, find: null, reveal: true })
+  })
+  it('takes any other value, or none, as no reveal', () => {
+    expect(parseOpenRequest('scrinotia://open?path=/a.md').reveal).toBe(false)
+    expect(parseOpenRequest('scrinotia://open?path=/a.md&reveal=0').reveal).toBe(false)
+    expect(parseOpenRequest('scrinotia://open?path=/a.md&reveal=true').reveal).toBe(false)
+    expect(parseOpenRequest(['x', '--open', '/a.md']).reveal).toBe(false)
+  })
+})
+
 describe('parseOpenRequest: find (R2.11)', () => {
   it('reads a link\'s find, percent-decoded', () => {
     expect(parseOpenRequest('scrinotia://open?path=/a/b.md&heading=H&find=caf%C3%A9%20%26%20co%2B').find).toBe('café & co+')
   })
   it('reads --find and --find=, with spaces', () => {
-    expect(parseOpenRequest(['x', '--open', '/a/b.md', '--find', 'two words', '--line', '4'])).toEqual({ path: '/a/b.md', heading: null, line: 4, find: 'two words' })
+    expect(parseOpenRequest(['x', '--open', '/a/b.md', '--find', 'two words', '--line', '4'])).toEqual({ path: '/a/b.md', heading: null, line: 4, find: 'two words', reveal: false })
     expect(parseOpenRequest(['x', '--open=/a/b.md', '--find=a b']).find).toBe('a b')
   })
   it('takes an absent or empty find as none', () => {
@@ -51,13 +66,13 @@ describe('parseOpenRequest: find (R2.11)', () => {
 describe('parseOpenRequest: argument vectors', () => {
   it('finds --open, --heading and --line among other arguments', () => {
     const argv = ['/Applications/Scrinotia', '--no-sandbox', '--open', '/a/b.md', '--heading', 'Two words', '--line', '7']
-    expect(parseOpenRequest(argv)).toEqual({ path: '/a/b.md', heading: 'Two words', line: 7, find: null })
+    expect(parseOpenRequest(argv)).toEqual({ path: '/a/b.md', heading: 'Two words', line: 7, find: null, reveal: false })
   })
   it('accepts the --flag=value form and the dev-mode vector', () => {
-    expect(parseOpenRequest(['electron', '.', '--open=/a/b.md', '--line=3'])).toEqual({ path: '/a/b.md', heading: null, line: 3, find: null })
+    expect(parseOpenRequest(['electron', '.', '--open=/a/b.md', '--line=3'])).toEqual({ path: '/a/b.md', heading: null, line: 3, find: null, reveal: false })
   })
   it('takes a link among the arguments (xdg-open on Ubuntu)', () => {
-    expect(parseOpenRequest(['scrinotia', '--flag', 'scrinotia://open?path=/a/b.md&heading=X'])).toEqual({ path: '/a/b.md', heading: 'X', line: null, find: null })
+    expect(parseOpenRequest(['scrinotia', '--flag', 'scrinotia://open?path=/a/b.md&heading=X'])).toEqual({ path: '/a/b.md', heading: 'X', line: null, find: null, reveal: false })
   })
   it('returns null without a request', () => {
     expect(parseOpenRequest(['/Applications/Scrinotia', '--inspect'])).toBeNull()

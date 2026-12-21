@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // A request from another program to open a file or a vault (R2.11): the link
-// scrinotia://open?path=…[&heading=…][&line=…][&find=…] or the command line
-// --open <path> [--heading <text>] [--line <n>] [--find <text>]. Both are read by
+// scrinotia://open?path=…[&heading=…][&line=…][&find=…][&reveal=1] or the command line
+// --open <path> [--heading <text>] [--line <n>] [--find <text>] [--reveal]. Both are read by
 // parseOpenRequest; findVaultFor chooses the vault that holds the file. The
 // filesystem is reached only through the functions the caller passes in, so
 // that the decisions can be tested.
@@ -18,9 +18,9 @@ function positiveInt(value) {
   return n >= 1 ? n : null
 }
 
-function request(path, heading, line, find) {
+function request(path, heading, line, find, reveal) {
   if (typeof path !== 'string' || !isAbsolute(path)) return null
-  return { path: resolve(path), heading: heading ? heading : null, line: positiveInt(line), find: find ? find : null }
+  return { path: resolve(path), heading: heading ? heading : null, line: positiveInt(line), find: find ? find : null, reveal: reveal === true }
 }
 
 function parseLink(link) {
@@ -32,12 +32,13 @@ function parseLink(link) {
   }
   if (url.protocol !== 'scrinotia:' || url.hostname.toLowerCase() !== 'open') return null
   const q = url.searchParams
-  return request(q.get('path'), q.get('heading'), q.get('line'), q.get('find'))
+  return request(q.get('path'), q.get('heading'), q.get('line'), q.get('find'), q.get('reveal') === '1')
 }
 
 // input: a scrinotia:// link, or an argument vector (process.argv, or the one
-// a second launch passes on). Returns { path, heading, line, find } or null; find
-// (R2.11) is the text to find in the note, null when absent or empty.
+// a second launch passes on). Returns { path, heading, line, find, reveal } or null;
+// find (R2.11) is the text to find in the note, null when absent or empty; reveal,
+// whether the file is also shown in the file tree (reveal=1 or --reveal).
 export function parseOpenRequest(input) {
   if (typeof input === 'string') return parseLink(input)
   if (!Array.isArray(input)) return null
@@ -50,7 +51,7 @@ export function parseOpenRequest(input) {
     }
     return null
   }
-  return request(value('--open'), value('--heading'), value('--line'), value('--find'))
+  return request(value('--open'), value('--heading'), value('--line'), value('--find'), input.includes('--reveal'))
 }
 
 // Whether any folder of the path, or the file itself, is hidden (a dot-name).
