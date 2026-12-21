@@ -4,6 +4,16 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.35.0] - 2026-12-20
+
+### Highlights
+
+Opening a file via URL or the command line can now also reveal it in the file tree: add `reveal=1` to a `scrinotia://open` request, or pass `--reveal`, and the left panel and Files list are opened if needed, the file's folders expanded, and the file selected and scrolled into view. The behaviour is opt-in, so requests without it — including the links in search reports — leave the tree untouched, and it is ignored for folders.
+
+### Features
+
+- Reveal=1 and --reveal show the requested file in the file tree (#186)
+
 ## [v0.34.1] - 2026-12-16
 
 ### Highlights
