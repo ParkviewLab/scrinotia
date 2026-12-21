@@ -2324,7 +2324,7 @@ api.onOpenRequest((request) => {
   requestChain = requestChain.then(() => openRequested(request)).catch((err) => showError($('pane-error'), err))
 })
 
-async function openRequested({ root, rel, heading, line, find }) {
+async function openRequested({ root, rel, heading, line, find, reveal }) {
   if ($('workspace').hidden || $('vault-name').title !== root) await enterVault(() => api.openVault(root))
   if ($('workspace').hidden || $('vault-name').title !== root) return
   // A vault asked for by its folder, or reopened at start (R2.12), opens
@@ -2332,6 +2332,9 @@ async function openRequested({ root, rel, heading, line, find }) {
   if (!rel) return
   await openPath(rel)
   if (current !== rel) return
+  // Asked for with reveal=1 (R2.11): the file shown in the file tree as well,
+  // as the tab's Reveal in file tree does.
+  if (reveal) revealInTree(rel)
   const text = editor.text()
   let headingLine = null
   let at = null
