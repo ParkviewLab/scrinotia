@@ -1297,7 +1297,22 @@ function schedulePreview({ incremental = false } = {}) {
 // box (R5.1). ----
 const finding = { ranges: [], at: -1 }
 
+// A JSON file shown in the pane (R2.6): its view's { find, show }, through
+// which the find bar searches the file itself rather than the page, since the
+// view draws only the lines near the viewport and leaves folds off the page.
+let paneJson = null
+const jsonInPane = () => (!current && !currentBase ? paneJson : null)
+
 function showPreviewMatches() {
+  const json = jsonInPane()
+  if (json) {
+    globalThis.CSS?.highlights?.delete('scrinotia-find')
+    globalThis.CSS?.highlights?.delete('scrinotia-find-current')
+    json.show(finding.at)
+    const n = finding.ranges.length
+    $('find-count').textContent = $('find-input').value ? (n ? `${finding.at + 1} of ${n}` : 'No matches') : ''
+    return
+  }
   const all = finding.ranges
   const current = all[finding.at]
   if (globalThis.CSS?.highlights && globalThis.Highlight) {
@@ -1328,6 +1343,14 @@ function runPreviewFind({ keepPlace = false, pick = null } = {}) {
     return
   }
   const was = finding.at
+  const json = jsonInPane()
+  if (json) {
+    // The ranges are placeholders: only their number and order matter here.
+    finding.ranges = Array.from({ length: json.find($('find-input').value, $('find-case').checked) }, (_, i) => i)
+    finding.at = finding.ranges.length ? (keepPlace ? Math.min(Math.max(was, 0), finding.ranges.length - 1) : 0) : -1
+    showPreviewMatches()
+    return
+  }
   finding.ranges = findMatches($('preview'), $('find-input').value, { caseSensitive: $('find-case').checked })
   finding.at = pick ? pick(finding.ranges) : finding.ranges.length ? (keepPlace ? Math.min(Math.max(was, 0), finding.ranges.length - 1) : 0) : -1
   showPreviewMatches()
@@ -1351,6 +1374,7 @@ function openPreviewFind({ query = null, pick = null } = {}) {
 
 function closePreviewFind() {
   $('preview-find').hidden = true
+  jsonInPane()?.find('')
   finding.ranges = []
   finding.at = -1
   globalThis.CSS?.highlights?.delete('scrinotia-find')
@@ -1929,6 +1953,7 @@ async function showNote(path) {
   rememberCurrent()
   if (current && notes.get(current)?.dirty) await save(current)
   current = path
+  paneJson = null
   hideConflict()
   const body = $('note-body')
   const entryInfo = path ? findEntry(view.tree, path) : null
@@ -1940,7 +1965,10 @@ async function showNote(path) {
     $('modes').hidden = true
     setNoteMode('preview')
     $('note-area').hidden = false
-    await renderAttachment($('preview'), { path, url: assetUrlOf(path), api, onModelMenu: modelMenu, onSvgMenu: svgMenu })
+    const json = await renderAttachment($('preview'), { path, url: assetUrlOf(path), api, onModelMenu: modelMenu, onSvgMenu: svgMenu })
+    // A later file may have taken the pane whilst this one was read.
+    if (tabs.list[tabs.active] === path) paneJson = json
+    if (!$('preview-find').hidden) runPreviewFind()
     return
   }
   if (!path || (entryInfo?.type !== 'note' && entryInfo?.type !== 'base')) {

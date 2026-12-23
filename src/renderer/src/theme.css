@@ -892,6 +892,67 @@ button:hover {
   max-height: 320px;
   overflow: auto;
 }
+/* JSON, JSONC and JSON5 files (R2.6, jsonView.js): read-only, coloured as
+   the source editor colours code, with fold markers in a gutter. In the pane
+   the view takes its full height and the pane scrolls; embedded, it scrolls
+   within a bounded height. */
+.json-view {
+  background: var(--bg-side);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.json-view.cm-focused {
+  outline: none;
+}
+.json-view .cm-scroller {
+  font: 13px/1.5 var(--font-mono);
+  padding: 8px 0;
+}
+.json-view .cm-content {
+  padding: 0 12px 0 4px;
+}
+.json-view-embedded .cm-scroller {
+  max-height: 320px;
+  overflow: auto;
+}
+.json-view .cm-gutters {
+  background: var(--bg-side);
+  border: none;
+}
+.json-view .json-fold-marker {
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 2px 0 6px;
+  user-select: none;
+}
+.json-view .json-fold-marker:hover {
+  color: var(--fg);
+}
+.json-view .cm-foldPlaceholder {
+  background: var(--select);
+  border: none;
+  color: var(--muted);
+  padding: 0 4px;
+}
+.json-view .cm-selectionBackground {
+  background: var(--select) !important;
+}
+/* A quoted key, which the grammar tags as a string, takes the key colour. */
+.json-view .json-key {
+  color: var(--syn-property);
+}
+/* The find bar's matches, as ::highlight(scrinotia-find) marks them. */
+.json-view .json-find {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.json-view .json-find-current {
+  background-color: color-mix(in srgb, #e0b23a 70%, transparent);
+}
+.json-view .json-find-current,
+.json-view .json-find-current * {
+  color: #111;
+}
 .attachment-details {
   display: flex;
   flex-direction: column;
