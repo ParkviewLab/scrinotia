@@ -4,6 +4,21 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.36.0] - 2026-12-22
+
+### Highlights
+
+JSON, JSONC and JSON5 files now open read-only with syntax colouring that matches fenced code, plus a fold gutter for every object and array that spans lines, both in the pane and when embedded in a note; previously `.json` and `.jsonc` showed as plain text and `.json5` was not shown at all. A single JavaScript-based grammar covers all three, so comments, unquoted keys, single quotes, hex numbers and trailing commas are read correctly, and a file with invalid syntax is still displayed. The find bar searches these files directly, marking every match and unfolding a fold to reach the current one; the existing 2 MB limit for text files still applies.
+
+### Features
+
+- JSON, JSONC and JSON5 files shown coloured and foldable (R2.6) (#189)
+
+### Docs
+
+- R2.6, JSON, JSONC and JSON5 previews (#188)
+- README version line for v0.36.0 (#190)
+
 ## [v0.35.0] - 2026-12-20
 
 ### Highlights
