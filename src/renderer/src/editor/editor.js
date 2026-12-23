@@ -27,7 +27,7 @@ import { notProse } from './spelling.js'
 // tokens in theme.css so that the dark theme has its own legible values. The
 // vault's own syntax is coloured too, Markdown's marks are dimmed, and
 // headings are sized by level, so that the source shows the note's structure.
-const highlightStyle = HighlightStyle.define([
+export const highlightStyle = HighlightStyle.define([
   { tag: t.meta, color: 'var(--syn-meta)' },
   { tag: t.link, textDecoration: 'underline', color: 'var(--syn-link)' },
   { tag: vaultTags.alias, textDecoration: 'none', color: 'var(--syn-alias)' },

@@ -16,14 +16,17 @@ describe('attachmentKind', () => {
     expect(attachmentKind('page.html')).toBe('html')
     expect(attachmentKind('part.stl')).toBe('model')
     expect(attachmentKind('PART.STL')).toBe('model')
-    expect(attachmentKind('data.json')).toBe('text')
+    expect(attachmentKind('data.json')).toBe('json')
+    expect(attachmentKind('settings.JSONC')).toBe('json')
+    expect(attachmentKind('config.json5')).toBe('json')
+    expect(attachmentKind('notes.txt')).toBe('text')
     expect(attachmentKind('archive.zip')).toBe('other')
   })
 })
 
 describe('findable (R4.7)', () => {
-  it('is true for text files only', () => {
-    expect(findable('data.json')).toBe(true)
+  it('is true for text and JSON files only', () => {
+    for (const f of ['notes.txt', 'data.json', 'settings.jsonc', 'config.json5']) expect(findable(f)).toBe(true)
     for (const f of ['page.html', 'doc.pdf', 'a.png', 'tone.wav', 'clip.mp4', 'part.stl', 'archive.zip']) expect(findable(f)).toBe(false)
   })
 })
