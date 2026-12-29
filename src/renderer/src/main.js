@@ -1949,7 +1949,10 @@ function renderItems(v, opts) {
 }
 
 async function showNote(path) {
-  if (path === current) return
+  // No file is always shown afresh: current is null both when the pane is
+  // empty and when it shows an attachment, and after a vault is entered, so
+  // returning here would leave the attachment or the old note in the pane.
+  if (path && path === current) return
   rememberCurrent()
   if (current && notes.get(current)?.dirty) await save(current)
   current = path
