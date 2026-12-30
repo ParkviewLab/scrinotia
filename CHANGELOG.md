@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+## [v0.36.1] - 2026-12-30
+
+### Highlights
+
+This release fixes the note pane so that it is cleared whenever no file is to be shown. Switching to a vault with no remembered tabs no longer leaves the previous vault's note on display, and closing the last tab of an attachment such as an image, PDF or JSON file now empties the pane instead of leaving the attachment visible without a tab.
+
+### Bug fixes
+
+- The pane is emptied when no file is to be shown (#192)
+
+### Docs
+
+- README version line for v0.36.1 (#193)
+
 ## [v0.36.0] - 2026-12-22
 
 ### Highlights
